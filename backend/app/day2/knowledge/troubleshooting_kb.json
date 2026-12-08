@@ -1,0 +1,741 @@
+{
+  "_note": "Generic diagnostic playbooks for common failure categories. NOT company-approved procedures; actions that disrupt service require human approval and are never executed automatically.",
+  "entries": [
+    {
+      "category": "authentication_failure",
+      "title": "Authentication / token validation failures",
+      "match_keywords": [
+        "authentication",
+        "auth",
+        "token",
+        "unauthorized",
+        "401",
+        "403",
+        "keystone",
+        "credential",
+        "permission denied",
+        "identity"
+      ],
+      "typical_symptoms": [
+        "Token validation errors",
+        "401/403 responses",
+        "Auth middleware failures"
+      ],
+      "diagnostic_steps": [
+        "Check that the identity/token service is reachable and healthy from the affected service",
+        "Compare clocks between the service and the identity service (token expiry depends on time sync)",
+        "Inspect the failing request ids end-to-end to see where validation fails"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Re-issue or rotate the credentials/tokens used by the affected service",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Active sessions may be invalidated"
+          ],
+          "preconditions": [
+            "Confirm which credential is failing"
+          ]
+        },
+        {
+          "action": "Restart the authentication middleware on the affected service",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Brief request failures during restart"
+          ],
+          "preconditions": [
+            "Identity service confirmed healthy"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Identifies whether the identity dependency, time sync or credentials cause the failures.",
+        "mitigation": "Restores authenticated requests if the cause is a stale credential or middleware state."
+      },
+      "verification_steps": [
+        "Auth error rate returns to baseline",
+        "No new token validation failures for the same request path"
+      ]
+    },
+    {
+      "category": "api_unavailability",
+      "title": "API unavailable / HTTP 5xx",
+      "match_keywords": [
+        "503",
+        "502",
+        "500",
+        "5xx",
+        "unavailable",
+        "http_5xx",
+        "service unavailable",
+        "bad gateway"
+      ],
+      "typical_symptoms": [
+        "HTTP 5xx responses",
+        "Requests failing at the API layer"
+      ],
+      "diagnostic_steps": [
+        "Check health endpoints and process status of the API service",
+        "Trace failing request ids to find the first failing component",
+        "Check whether a downstream dependency (identity, DB, queue) failed just before the 5xx"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Restart the unhealthy API worker/instance",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "In-flight requests are dropped"
+          ],
+          "preconditions": [
+            "Root dependency confirmed healthy"
+          ]
+        },
+        {
+          "action": "Route traffic away from the unhealthy instance (if multiple replicas exist)",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Remaining replicas take more load"
+          ],
+          "preconditions": [
+            "More than one replica is available"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Locates the failing layer behind the 5xx responses.",
+        "mitigation": "Restores API availability if the instance itself is unhealthy."
+      },
+      "verification_steps": [
+        "5xx rate returns to baseline",
+        "Health endpoint reports healthy"
+      ]
+    },
+    {
+      "category": "high_latency",
+      "title": "High or rising latency",
+      "match_keywords": [
+        "latency",
+        "slow",
+        "performance_degradation",
+        "duration",
+        "response time",
+        "p95"
+      ],
+      "typical_symptoms": [
+        "Rising p95 latency",
+        "Longer operation durations"
+      ],
+      "diagnostic_steps": [
+        "Compare p95 latency per endpoint with its baseline to find the slow path",
+        "Check database, queue and thread-pool saturation behind the slow calls",
+        "Check whether request volume increased at the same time"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Scale out the service (add workers/instances)",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Higher resource cost"
+          ],
+          "preconditions": [
+            "Capacity available",
+            "Load confirmed as the cause"
+          ]
+        },
+        {
+          "action": "Drain or rate-limit the backlog causing queueing",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Some requests delayed or rejected"
+          ],
+          "preconditions": [
+            "Backlog confirmed"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Separates load-driven slowness from a slow dependency.",
+        "mitigation": "Brings latency back toward baseline if caused by load or backlog."
+      },
+      "verification_steps": [
+        "p95 latency back within baseline range",
+        "No growing request backlog"
+      ]
+    },
+    {
+      "category": "memory_pressure",
+      "title": "Memory pressure",
+      "match_keywords": [
+        "memory",
+        "ram",
+        "out of memory",
+        "oom",
+        "heap",
+        "swap"
+      ],
+      "typical_symptoms": [
+        "OOM errors",
+        "Memory accounting near limits"
+      ],
+      "diagnostic_steps": [
+        "Check actual memory usage of the host/process (not just allocated amounts)",
+        "Look for a process whose memory keeps growing (leak)"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Restart the leaking process",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Service interruption"
+          ],
+          "preconditions": [
+            "Leak confirmed"
+          ]
+        },
+        {
+          "action": "Increase memory limits or move load to another host",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Capacity cost"
+          ],
+          "preconditions": [
+            "Capacity available"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Confirms whether memory is genuinely exhausted.",
+        "mitigation": "Frees memory and prevents OOM kills."
+      },
+      "verification_steps": [
+        "Memory usage stable below limits",
+        "No new OOM events"
+      ]
+    },
+    {
+      "category": "disk_exhaustion",
+      "title": "Disk / storage exhaustion",
+      "match_keywords": [
+        "disk",
+        "no space",
+        "storage full",
+        "quota",
+        "inode"
+      ],
+      "typical_symptoms": [
+        "Write failures",
+        "Disk usage near capacity"
+      ],
+      "diagnostic_steps": [
+        "Check free disk space and inodes on the affected host",
+        "Find the largest growing directories (often logs or caches)"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Rotate/compress logs or clear caches on the affected host",
+          "disruptive": false,
+          "requires_human_approval": false,
+          "possible_risks": [
+            "Old logs removed"
+          ],
+          "preconditions": [
+            "Confirm files are safe to remove"
+          ]
+        },
+        {
+          "action": "Expand the volume",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Maintenance window may be needed"
+          ],
+          "preconditions": [
+            "Storage capacity available"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Confirms whether storage is the bottleneck.",
+        "mitigation": "Restores the ability to write data."
+      },
+      "verification_steps": [
+        "Free space above safe level",
+        "Write errors stop"
+      ]
+    },
+    {
+      "category": "network_timeout",
+      "title": "Network timeouts / connectivity",
+      "match_keywords": [
+        "timeout",
+        "timed out",
+        "connection refused",
+        "connection reset",
+        "unreachable",
+        "connectivity",
+        "socket",
+        "broken pipe",
+        "network"
+      ],
+      "typical_symptoms": [
+        "Timeouts",
+        "Connection refused/reset"
+      ],
+      "diagnostic_steps": [
+        "Check reachability of the dependency the service calls (DNS, port, firewall)",
+        "Check whether the dependency itself is overloaded or down",
+        "Correlate timeouts with retries to spot retry storms"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Add or tune retry-with-backoff and timeout limits on the failing calls",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Config change"
+          ],
+          "preconditions": [
+            "Dependency confirmed reachable but slow"
+          ]
+        },
+        {
+          "action": "Fail over to a healthy endpoint/replica",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Extra load on the replica"
+          ],
+          "preconditions": [
+            "Healthy replica exists"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Finds whether the network or the dependency causes timeouts.",
+        "mitigation": "Reduces failed calls while the dependency recovers."
+      },
+      "verification_steps": [
+        "Timeout count back to baseline",
+        "No retry storm in the logs"
+      ]
+    },
+    {
+      "category": "service_crash",
+      "title": "Service crash / runtime exception",
+      "match_keywords": [
+        "exception",
+        "traceback",
+        "crash",
+        "fatal",
+        "panic",
+        "segfault",
+        "runtime_failure",
+        "error_spike",
+        "assert",
+        "failed"
+      ],
+      "typical_symptoms": [
+        "Exceptions/tracebacks",
+        "Error spikes",
+        "Process restarts"
+      ],
+      "diagnostic_steps": [
+        "Read the first exception in the incident timeline (the earliest is most informative)",
+        "Check whether a deploy or config change happened right before the first error",
+        "Check whether the error repeats for the same request/resource"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Roll back the most recent change if it lines up with the first error",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Rollback may revert intended fixes"
+          ],
+          "preconditions": [
+            "A recent change is confirmed"
+          ]
+        },
+        {
+          "action": "Restart the affected service instance",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Brief unavailability"
+          ],
+          "preconditions": [
+            "No data-corruption risk identified"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Identifies the triggering error and whether a change caused it.",
+        "mitigation": "Clears a bad state or a faulty change."
+      },
+      "verification_steps": [
+        "Error template stops appearing",
+        "Error rate back to baseline"
+      ]
+    },
+    {
+      "category": "queue_accumulation",
+      "title": "Queue / backlog accumulation",
+      "match_keywords": [
+        "queue",
+        "backlog",
+        "pending",
+        "enqueue",
+        "lag"
+      ],
+      "typical_symptoms": [
+        "Growing queue depth",
+        "Delayed processing"
+      ],
+      "diagnostic_steps": [
+        "Check consumer health and processing rate",
+        "Check whether producers increased their rate"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Add consumers/workers",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Cost"
+          ],
+          "preconditions": [
+            "Consumers are the bottleneck"
+          ]
+        },
+        {
+          "action": "Throttle the producer",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Delayed work"
+          ],
+          "preconditions": [
+            "Producer spike confirmed"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Shows whether consumers or producers cause the backlog.",
+        "mitigation": "Stops the backlog from growing."
+      },
+      "verification_steps": [
+        "Queue depth decreasing"
+      ]
+    },
+    {
+      "category": "database_connectivity",
+      "title": "Database connectivity failures",
+      "match_keywords": [
+        "database",
+        "db",
+        "sql",
+        "mysql",
+        "postgres",
+        "connection pool",
+        "deadlock"
+      ],
+      "typical_symptoms": [
+        "DB connection errors",
+        "Pool exhaustion",
+        "Deadlocks"
+      ],
+      "diagnostic_steps": [
+        "Check database health and connection count",
+        "Check for long-running or locked queries"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Recycle the application's connection pool",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Brief query failures"
+          ],
+          "preconditions": [
+            "DB confirmed healthy"
+          ]
+        },
+        {
+          "action": "Kill the blocking query",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "That transaction is lost"
+          ],
+          "preconditions": [
+            "Blocking query identified and approved"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Separates DB outages from pool or locking issues.",
+        "mitigation": "Restores DB access for the service."
+      },
+      "verification_steps": [
+        "DB errors stop",
+        "Pool usage normal"
+      ]
+    },
+    {
+      "category": "resource_allocation",
+      "title": "Resource allocation / scheduling problems",
+      "match_keywords": [
+        "resource",
+        "claim",
+        "vcpu",
+        "allocation",
+        "scheduler",
+        "no valid host",
+        "capacity",
+        "resource_accounting",
+        "synchroniz",
+        "hypervisor",
+        "instance"
+      ],
+      "typical_symptoms": [
+        "Failed resource claims",
+        "Scheduling failures",
+        "Inventory mismatches"
+      ],
+      "diagnostic_steps": [
+        "Compare the resource inventory reported by the service with what the scheduler/database believes",
+        "Check for instances present in the database but not on the host (or vice versa)"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Reconcile the resource inventory (e.g. run the service's sync/heal routine)",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Instances may be marked unavailable"
+          ],
+          "preconditions": [
+            "Mismatch confirmed"
+          ]
+        },
+        {
+          "action": "Free or add capacity on the affected hosts",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Workloads may move"
+          ],
+          "preconditions": [
+            "Capacity shortage confirmed"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Confirms whether inventory is out of sync or exhausted.",
+        "mitigation": "Restores accurate scheduling."
+      },
+      "verification_steps": [
+        "Resource claims succeed",
+        "Inventory matches between host and database"
+      ]
+    },
+    {
+      "category": "storage_block_failure",
+      "title": "Storage / block failures",
+      "match_keywords": [
+        "block",
+        "blk",
+        "replica",
+        "datanode",
+        "namenode",
+        "deleting block",
+        "checksum",
+        "corrupt"
+      ],
+      "typical_symptoms": [
+        "Block write/replication errors",
+        "Unusual block deletion volume"
+      ],
+      "diagnostic_steps": [
+        "Check replication status for the affected blocks",
+        "Check health of the data nodes involved",
+        "Check whether the activity burst matches a planned job (e.g. cleanup)"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Trigger re-replication of under-replicated blocks",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Extra network/disk load"
+          ],
+          "preconditions": [
+            "Under-replication confirmed"
+          ]
+        },
+        {
+          "action": "Decommission the faulty data node",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Capacity reduced"
+          ],
+          "preconditions": [
+            "Node fault confirmed"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Shows whether data is at risk or the burst is routine.",
+        "mitigation": "Restores data redundancy."
+      },
+      "verification_steps": [
+        "No under-replicated blocks",
+        "Block errors stop"
+      ]
+    },
+    {
+      "category": "hardware_kernel_error",
+      "title": "Hardware / kernel errors",
+      "match_keywords": [
+        "hardware",
+        "parity",
+        "ecc",
+        "kernel",
+        "machine check",
+        "tlb",
+        "ddr",
+        "kerndtlb",
+        "kernstor",
+        "interrupt",
+        "node card"
+      ],
+      "typical_symptoms": [
+        "ECC/parity errors",
+        "Kernel TLB/interrupt errors"
+      ],
+      "diagnostic_steps": [
+        "Run hardware diagnostics on the reporting node",
+        "Check whether errors concentrate on one node/component"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Drain the node and reschedule its jobs elsewhere",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Reduced capacity"
+          ],
+          "preconditions": [
+            "Errors concentrate on that node"
+          ]
+        },
+        {
+          "action": "Replace the faulty component",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Downtime for that node"
+          ],
+          "preconditions": [
+            "Diagnostics confirm the fault"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Confirms a hardware fault vs a software symptom.",
+        "mitigation": "Removes the faulty hardware from service."
+      },
+      "verification_steps": [
+        "No new hardware errors from that node"
+      ]
+    },
+    {
+      "category": "log_volume_burst",
+      "title": "Unusual log/event volume",
+      "match_keywords": [
+        "volume",
+        "spike",
+        "burst",
+        "event_anomaly",
+        "frequency",
+        "multivariate",
+        "log count"
+      ],
+      "typical_symptoms": [
+        "Sudden increase in log lines",
+        "New event types appearing"
+      ],
+      "diagnostic_steps": [
+        "Find which component/template produces the burst",
+        "Check whether it is a retry loop or a legitimate workload increase"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Throttle or rate-limit the noisy client/job",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Legitimate work delayed"
+          ],
+          "preconditions": [
+            "Burst confirmed as abnormal"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Distinguishes a retry storm from normal load.",
+        "mitigation": "Stops runaway activity."
+      },
+      "verification_steps": [
+        "Log rate back to baseline"
+      ]
+    },
+    {
+      "category": "operational_warning",
+      "title": "Repeated operational warnings",
+      "match_keywords": [
+        "warning",
+        "operational_warning",
+        "retry",
+        "deprecated",
+        "mismatch"
+      ],
+      "typical_symptoms": [
+        "Same warning repeating"
+      ],
+      "diagnostic_steps": [
+        "Read the warning text and check the state it reports",
+        "Track whether its frequency is increasing"
+      ],
+      "mitigation_actions": [
+        {
+          "action": "Restart the agent/worker if the warning keeps repeating",
+          "disruptive": true,
+          "requires_human_approval": true,
+          "possible_risks": [
+            "Brief interruption"
+          ],
+          "preconditions": [
+            "Warning confirmed persistent"
+          ]
+        }
+      ],
+      "expected_impact": {
+        "diagnostic": "Decides if the warning is benign or escalating.",
+        "mitigation": "Clears a stuck state."
+      },
+      "verification_steps": [
+        "Warning frequency back to baseline"
+      ]
+    }
+  ]
+}

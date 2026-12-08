@@ -19,6 +19,7 @@ drain3>=0.9.11
 duckdb>=1.2.0
 pyarrow>=18.0.0
 scikit-learn>=1.6.0
+xgboost>=2.0.0
 scipy>=1.17.1
 sentence-transformers>=3.0.0
 numpy>=1.26.4

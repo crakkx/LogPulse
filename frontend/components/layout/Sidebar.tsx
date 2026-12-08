@@ -16,6 +16,7 @@ import {
   History,
   LayoutDashboard,
   Layers,
+  Lightbulb,
   SearchCheck,
   Sliders,
   UploadCloud,
@@ -33,6 +34,7 @@ export const NAV_GROUPS = [
     title: "Data",
     items: [
       { href: "/upload", label: "Upload Logs", icon: UploadCloud },
+      { href: "/analyze", label: "Analyze", icon: Activity },
       { href: "/explore", label: "Dataset Exploration", icon: BarChart3 },
       { href: "/results", label: "Log Explorer", icon: FileSearch },
     ],
@@ -47,6 +49,7 @@ export const NAV_GROUPS = [
       { href: "/analysis/metrics", label: "Metric Intelligence", icon: Gauge },
       { href: "/analysis/evidence", label: "Evidence Explorer", icon: SearchCheck },
       { href: "/analysis/summary", label: "Day 1 Summary", icon: FileText },
+      { href: "/analysis/day2", label: "Day 2 Intelligence", icon: Lightbulb }
     ],
   },
   {
