@@ -1,0 +1,6 @@
+2026-03-11T09:00:01.010Z [INFO] order-service trace_id=tr-991a retry_count=0 queue_depth=5 Order initialized
+2026-03-11T09:00:02.220Z [WARN] payment-service trace_id=tr-991b retry_count=2 queue_depth=31 Retry scheduled after transient socket error
+2026-03-11T09:00:03.330Z [ERROR] payment-service trace_id=tr-991c retry_count=4 queue_depth=60 Payment declined by bank adapter
+2026-03-11T09:00:04.440Z [INFO] notification-service trace_id=tr-991d retry_count=0 queue_depth=8 Email receipt queued
+2026-03-11T09:00:05.550Z [INFO] order-service trace_id=tr-991e retry_count=0 queue_depth=6 Order finalized
+2026-03-11T09:00:06.660Z [WARN] inventory-service trace_id=tr-991f retry_count=1 queue_depth=19 Reconciling stock counter

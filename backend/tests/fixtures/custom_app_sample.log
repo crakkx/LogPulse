@@ -1,0 +1,12 @@
+2026-03-10T08:15:01.120Z [INFO] order-service trace_id=tr-901a retry_count=0 queue_depth=12 Order created successfully for cart_id=c-882
+2026-03-10T08:15:02.450Z [WARN] payment-service trace_id=tr-901b retry_count=1 queue_depth=28 Payment gateway slow response
+2026-03-10T08:15:03.005Z [ERROR] payment-service trace_id=tr-901c retry_count=3 queue_depth=47 Payment authorization failed: upstream timeout
+2026-03-10T08:15:04.210Z [INFO] inventory-service trace_id=tr-901d retry_count=0 queue_depth=9 Stock reserved
+2026-03-10T08:15:05.890Z [WARN] payment-service trace_id=tr-901e retry_count=2 queue_depth=35 Retrying settlement batch
+2026-03-10T08:15:06.102Z [INFO] order-service trace_id=tr-901f retry_count=0 queue_depth=11 Order dispatched
+2026-03-10T08:15:07.330Z [ERROR] notification-service trace_id=tr-902a retry_count=4 queue_depth=64 SMTP connection refused
+2026-03-10T08:15:08.500Z [INFO] inventory-service trace_id=tr-902b retry_count=0 queue_depth=7 Stock committed
+2026-03-10T08:15:09.775Z [WARN] order-service trace_id=tr-902c retry_count=1 queue_depth=22 Inventory reservation delayed
+2026-03-10T08:15:10.900Z [CRITICAL] payment-service trace_id=tr-902d retry_count=5 queue_depth=88 Circuit breaker opened on payment processor
+2026-03-10T08:15:11.111Z [INFO] order-service trace_id=tr-902e retry_count=0 queue_depth=14 Order archived
+2026-03-10T08:15:12.440Z [ERROR] payment-service trace_id=tr-902f retry_count=3 queue_depth=51 Upstream gateway 503 error

@@ -1,0 +1,36 @@
+2026-05-01T10:00:05Z [INFO] api-gateway trace_id=tr-001 retry_count=0 queue_depth=10 "GET /api/v1/orders HTTP/1.1" status: 200 len: 512 time: 0.045
+2026-05-01T10:00:15Z [INFO] api-gateway trace_id=tr-002 retry_count=0 queue_depth=12 "GET /api/v1/orders HTTP/1.1" status: 200 len: 520 time: 0.050
+2026-05-01T10:00:25Z [INFO] api-gateway trace_id=tr-003 retry_count=0 queue_depth=11 "GET /api/v1/items HTTP/1.1" status: 200 len: 480 time: 0.042
+2026-05-01T10:00:35Z [INFO] api-gateway trace_id=tr-004 retry_count=0 queue_depth=10 "GET /api/v1/orders HTTP/1.1" status: 200 len: 510 time: 0.048
+2026-05-01T10:00:45Z [INFO] api-gateway trace_id=tr-005 retry_count=0 queue_depth=13 "GET /api/v1/orders HTTP/1.1" status: 200 len: 515 time: 0.049
+2026-05-01T10:00:55Z [INFO] api-gateway trace_id=tr-006 retry_count=0 queue_depth=11 "GET /api/v1/items HTTP/1.1" status: 200 len: 495 time: 0.044
+2026-05-01T10:01:05Z [INFO] api-gateway trace_id=tr-007 retry_count=0 queue_depth=12 "GET /api/v1/orders HTTP/1.1" status: 200 len: 505 time: 0.046
+2026-05-01T10:01:15Z [INFO] api-gateway trace_id=tr-008 retry_count=0 queue_depth=10 "GET /api/v1/orders HTTP/1.1" status: 200 len: 512 time: 0.047
+2026-05-01T10:01:25Z [INFO] api-gateway trace_id=tr-009 retry_count=0 queue_depth=11 "GET /api/v1/items HTTP/1.1" status: 200 len: 490 time: 0.043
+2026-05-01T10:01:35Z [INFO] api-gateway trace_id=tr-010 retry_count=0 queue_depth=12 "GET /api/v1/orders HTTP/1.1" status: 200 len: 518 time: 0.048
+2026-05-01T10:01:45Z [INFO] api-gateway trace_id=tr-011 retry_count=0 queue_depth=10 "GET /api/v1/orders HTTP/1.1" status: 200 len: 500 time: 0.045
+2026-05-01T10:01:55Z [INFO] api-gateway trace_id=tr-012 retry_count=0 queue_depth=12 "GET /api/v1/items HTTP/1.1" status: 200 len: 510 time: 0.046
+2026-05-01T10:02:05Z [INFO] api-gateway trace_id=tr-013 retry_count=0 queue_depth=11 "GET /api/v1/orders HTTP/1.1" status: 200 len: 514 time: 0.049
+2026-05-01T10:02:15Z [INFO] api-gateway trace_id=tr-014 retry_count=0 queue_depth=12 "GET /api/v1/orders HTTP/1.1" status: 200 len: 522 time: 0.047
+2026-05-01T10:02:25Z [INFO] api-gateway trace_id=tr-015 retry_count=0 queue_depth=10 "GET /api/v1/items HTTP/1.1" status: 200 len: 488 time: 0.044
+2026-05-01T10:02:35Z [INFO] api-gateway trace_id=tr-016 retry_count=0 queue_depth=11 "GET /api/v1/orders HTTP/1.1" status: 200 len: 508 time: 0.046
+2026-05-01T10:02:45Z [INFO] api-gateway trace_id=tr-017 retry_count=0 queue_depth=12 "GET /api/v1/orders HTTP/1.1" status: 200 len: 512 time: 0.045
+2026-05-01T10:02:55Z [INFO] api-gateway trace_id=tr-018 retry_count=0 queue_depth=11 "GET /api/v1/items HTTP/1.1" status: 200 len: 492 time: 0.043
+2026-05-01T10:03:05Z [INFO] api-gateway trace_id=tr-019 retry_count=0 queue_depth=12 "GET /api/v1/orders HTTP/1.1" status: 200 len: 516 time: 0.047
+2026-05-01T10:03:15Z [INFO] api-gateway trace_id=tr-020 retry_count=0 queue_depth=10 "GET /api/v1/orders HTTP/1.1" status: 200 len: 506 time: 0.048
+2026-05-01T10:03:25Z [INFO] api-gateway trace_id=tr-021 retry_count=0 queue_depth=11 "GET /api/v1/items HTTP/1.1" status: 200 len: 499 time: 0.044
+2026-05-01T10:03:35Z [INFO] api-gateway trace_id=tr-022 retry_count=0 queue_depth=12 "GET /api/v1/orders HTTP/1.1" status: 200 len: 512 time: 0.046
+2026-05-01T10:03:45Z [INFO] api-gateway trace_id=tr-023 retry_count=0 queue_depth=11 "GET /api/v1/orders HTTP/1.1" status: 200 len: 502 time: 0.045
+2026-05-01T10:03:55Z [INFO] api-gateway trace_id=tr-024 retry_count=0 queue_depth=12 "GET /api/v1/items HTTP/1.1" status: 200 len: 495 time: 0.044
+2026-05-01T10:04:05Z [INFO] api-gateway trace_id=tr-025 retry_count=0 queue_depth=13 "GET /api/v1/orders HTTP/1.1" status: 200 len: 510 time: 0.049
+2026-05-01T10:04:15Z [INFO] api-gateway trace_id=tr-026 retry_count=0 queue_depth=14 "GET /api/v1/orders HTTP/1.1" status: 200 len: 515 time: 0.052
+2026-05-01T10:04:25Z [INFO] api-gateway trace_id=tr-027 retry_count=1 queue_depth=18 "GET /api/v1/orders HTTP/1.1" status: 200 len: 512 time: 0.120
+2026-05-01T10:04:35Z [INFO] api-gateway trace_id=tr-028 retry_count=0 queue_depth=15 "GET /api/v1/items HTTP/1.1" status: 200 len: 490 time: 0.060
+2026-05-01T10:04:45Z [INFO] api-gateway trace_id=tr-029 retry_count=1 queue_depth=21 "GET /api/v1/orders HTTP/1.1" status: 200 len: 518 time: 0.140
+2026-05-01T10:04:55Z [INFO] api-gateway trace_id=tr-030 retry_count=0 queue_depth=16 "GET /api/v1/orders HTTP/1.1" status: 200 len: 504 time: 0.075
+2026-05-01T10:05:05Z [ERROR] api-gateway trace_id=tr-031 retry_count=5 queue_depth=92 "POST /api/v1/orders HTTP/1.1" status: 503 len: 128 time: 1.850 Upstream connection pool exhausted
+2026-05-01T10:05:10Z [ERROR] api-gateway trace_id=tr-032 retry_count=4 queue_depth=88 "POST /api/v1/orders HTTP/1.1" status: 503 len: 128 time: 1.920 Upstream connection pool exhausted
+2026-05-01T10:05:15Z [CRITICAL] api-gateway trace_id=tr-033 retry_count=6 queue_depth=110 "POST /api/v1/orders HTTP/1.1" status: 503 len: 128 time: 2.400 Circuit breaker opened for payment-upstream
+2026-05-01T10:05:20Z [ERROR] api-gateway trace_id=tr-034 retry_count=5 queue_depth=95 "POST /api/v1/orders HTTP/1.1" status: 500 len: 140 time: 1.750 Identity token validation failed
+2026-05-01T10:05:25Z [ERROR] api-gateway trace_id=tr-035 retry_count=4 queue_depth=89 "POST /api/v1/orders HTTP/1.1" status: 503 len: 128 time: 1.680 Upstream connection pool exhausted
+2026-05-01T10:05:30Z [ERROR] api-gateway trace_id=tr-036 retry_count=3 queue_depth=85 "POST /api/v1/orders HTTP/1.1" status: 502 len: 128 time: 1.450 Upstream timeout after 1450ms
