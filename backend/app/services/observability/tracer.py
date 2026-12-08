@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.session import safe_commit
 from app.llm.sanitizer import redact_sensitive_line
 from app.models.analysis import (
     AgentExecutionTrace,
@@ -68,12 +69,7 @@ class AgentTracer:
         self.analysis_run_id = analysis_run_id
 
     def _safe_commit(self) -> None:
-        dialect = self.db.bind.dialect.name if self.db.bind is not None else ""
-        if dialect == "sqlite":
-            with _DB_WRITE_LOCK:
-                self.db.commit()
-        else:
-            self.db.commit()
+        safe_commit(self.db)
 
     def update_run_phase(self, status: str, phase: str, progress: float) -> None:
         run = self.db.scalar(select(AnalysisRun).where(AnalysisRun.id == self.analysis_run_id))

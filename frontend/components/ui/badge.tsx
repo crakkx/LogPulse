@@ -51,6 +51,16 @@ export function severityVariant(
   return "muted";
 }
 
+export function riskVariant(
+  level: string | null | undefined
+): VariantProps<typeof badgeVariants>["variant"] {
+  const up = (level || "").toUpperCase();
+  if (up === "HIGH" || up === "CRITICAL") return "error";
+  if (up === "MEDIUM") return "warning";
+  if (up === "LOW") return "accent";
+  return "muted";
+}
+
 export function statusVariant(
   status: string | null | undefined
 ): VariantProps<typeof badgeVariants>["variant"] {
@@ -60,7 +70,8 @@ export function statusVariant(
     status === "completed_with_limitations" ||
     status === "needs_review" ||
     status === "requires_review" ||
-    status === "insufficient_evidence"
+    status === "insufficient_evidence" ||
+    status === "requires_reinvestigation"
   ) {
     return "warning";
   }

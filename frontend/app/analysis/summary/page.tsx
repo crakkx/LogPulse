@@ -14,16 +14,24 @@ import type { Day1SummaryPayload } from "@/types";
 function Day1SummaryContent() {
   const { runs, selectedRun, error, reload, selectRun } = useSelectedAnalysisRun();
   const [summary, setSummary] = useState<Day1SummaryPayload | null>(null);
+  const [unified, setUnified] = useState<Record<string, unknown> | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
   const loadSummary = useCallback(async () => {
     if (!selectedRun) return;
     try {
-      const s = await api.getAnalysisSummary(selectedRun.id);
-      setSummary(s);
+      const inv = await api.getInvestigationSummary(selectedRun.id);
+      if (inv && inv.day1_summary) {
+        setUnified(inv);
+        setSummary(inv.day1_summary as Day1SummaryPayload);
+      } else {
+        setUnified(null);
+        setSummary(inv as unknown as Day1SummaryPayload);
+      }
       setSummaryError(null);
     } catch (e) {
       setSummary(null);
+      setUnified(null);
       setSummaryError(e instanceof Error ? e.message : "Summary not ready");
     }
   }, [selectedRun]);
@@ -32,16 +40,23 @@ function Day1SummaryContent() {
     if (!selectedRun) return;
     let cancelled = false;
     api
-      .getAnalysisSummary(selectedRun.id)
-      .then((s) => {
+      .getInvestigationSummary(selectedRun.id)
+      .then((inv) => {
         if (!cancelled) {
-          setSummary(s);
+          if (inv && inv.day1_summary) {
+            setUnified(inv);
+            setSummary(inv.day1_summary as Day1SummaryPayload);
+          } else {
+            setUnified(null);
+            setSummary(inv as unknown as Day1SummaryPayload);
+          }
           setSummaryError(null);
         }
       })
       .catch((e) => {
         if (!cancelled) {
           setSummary(null);
+          setUnified(null);
           setSummaryError(e instanceof Error ? e.message : "Summary not ready");
         }
       });
@@ -53,8 +68,8 @@ function Day1SummaryContent() {
   return (
     <div>
       <AnalysisHeaderBar
-        title="Day 1 Summary"
-        subtitle="Audit-ready Day 1 findings report preserving strict detection boundaries and Day 2 handoff artifacts."
+        title="Investigation Reports"
+        subtitle="Audit-ready unified Day 1 & Day 2 intelligence report, evidence provenance, and artifact downloads."
         runs={runs}
         selectedRun={selectedRun}
         onSelectRun={selectRun}
@@ -68,10 +83,26 @@ function Day1SummaryContent() {
 
       {selectedRun && (
         <div className="mb-6 flex flex-wrap gap-2">
+          {Boolean(unified) && (
+            <>
+              <a href={api.getAnalysisDownloadUrl(selectedRun.id, "final_report_md")} download>
+                <Button size="sm">
+                  <Download className="h-3.5 w-3.5" />
+                  Final Report (.md)
+                </Button>
+              </a>
+              <a href={api.getAnalysisDownloadUrl(selectedRun.id, "final_report_json")} download>
+                <Button variant="secondary" size="sm">
+                  <Download className="h-3.5 w-3.5" />
+                  final_report.json
+                </Button>
+              </a>
+            </>
+          )}
           <a href={api.getAnalysisDownloadUrl(selectedRun.id, "summary_md")} download>
-            <Button size="sm">
+            <Button variant={unified ? "outline" : "primary"} size="sm">
               <Download className="h-3.5 w-3.5" />
-              Download Markdown
+              Day 1 (.md)
             </Button>
           </a>
           <a href={api.getAnalysisDownloadUrl(selectedRun.id, "summary_json")} download>
@@ -86,12 +117,28 @@ function Day1SummaryContent() {
               anomalies.json
             </Button>
           </a>
-          <a href={api.getAnalysisDownloadUrl(selectedRun.id, "evidence")} download>
-            <Button variant="outline" size="sm">
-              <Download className="h-3.5 w-3.5" />
-              evidence.json
-            </Button>
-          </a>
+          {Boolean(unified) && (
+            <>
+              <a href={api.getAnalysisDownloadUrl(selectedRun.id, "correlation_graph")} download>
+                <Button variant="outline" size="sm">
+                  <Download className="h-3.5 w-3.5" />
+                  correlation_graph.json
+                </Button>
+              </a>
+              <a href={api.getAnalysisDownloadUrl(selectedRun.id, "predictions")} download>
+                <Button variant="outline" size="sm">
+                  <Download className="h-3.5 w-3.5" />
+                  predictions.json
+                </Button>
+              </a>
+              <a href={api.getAnalysisDownloadUrl(selectedRun.id, "recommendations")} download>
+                <Button variant="outline" size="sm">
+                  <Download className="h-3.5 w-3.5" />
+                  recommendations.json
+                </Button>
+              </a>
+            </>
+          )}
           <a href={api.getAnalysisDownloadUrl(selectedRun.id, "agent_trace")} download>
             <Button variant="outline" size="sm">
               <Download className="h-3.5 w-3.5" />
@@ -109,7 +156,9 @@ function Day1SummaryContent() {
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>Executive Summary</CardTitle>
-                <Badge variant="muted">{summary.scope}</Badge>
+                <Badge variant={unified ? "teal" : "muted"}>
+                  {unified ? String(unified.scope || "Unified Day 1 + Day 2") : summary.scope}
+                </Badge>
               </div>
               <CardDescription>
                 {summary.dataset_overview.dataset} / {summary.dataset_overview.run_id} ·{" "}
@@ -118,8 +167,36 @@ function Day1SummaryContent() {
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm leading-relaxed text-[var(--text-primary)]">
-                {summary.executive_summary}
+                {String(unified?.executive_summary || summary.executive_summary)}
               </p>
+              {Boolean(unified) && (
+                <div className="grid gap-3 sm:grid-cols-3 text-xs">
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--kpi-blue)] p-3.5">
+                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                      Correlated Incidents
+                    </div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                      {selectedRun?.correlated_incidents ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--kpi-lavender)] p-3.5">
+                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                      Elevated Risk / Forecasts
+                    </div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                      {selectedRun?.predicted_risks ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                      Validated Recommendations
+                    </div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                      {selectedRun?.recommendations_count ?? 0}
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2 text-xs">
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
                   <div className="text-[11px] font-medium text-[var(--text-muted)]">

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.session import safe_commit
 from app.llm.providers.base import BaseLLMProvider
 from app.models.analysis import (
     AnalysisRun,
@@ -116,7 +117,7 @@ def run_metric_intelligence_agent(
                 availability_pct=100.0,
             )
         )
-    db.commit()
+    safe_commit(db)
 
     dyn_metric_names = [
         k
@@ -174,7 +175,7 @@ def run_metric_intelligence_agent(
         for lim in b_info.get("limitations") or []:
             if lim not in limitations:
                 limitations.append(lim)
-    db.commit()
+    safe_commit(db)
 
     # Run statistical + trend + critical single event detectors on primary (largest) window size
     primary_win = max(plan.window_seconds) if plan.window_seconds else 60
@@ -266,7 +267,7 @@ def run_metric_intelligence_agent(
         ),
         encoding="utf-8",
     )
-    db.commit()
+    safe_commit(db)
 
     summary = (
         f"Engineered {win_res['windows_created']} time windows across {len(win_res['services'])} services "

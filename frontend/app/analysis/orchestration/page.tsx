@@ -40,11 +40,15 @@ type AgentNodeData = {
 };
 
 const AGENT_META: Array<{ key: string; label: string; subtitle: string; x: number; y: number }> = [
-  { key: "supervisor", label: "Supervisor Agent", subtitle: "Planning, Routing & Review", x: 290, y: 15 },
-  { key: "ingestion", label: "Ingestion Intelligence", subtitle: "Parser Dispatch & Schema Profile", x: 290, y: 145 },
-  { key: "log_analysis", label: "Log Analysis Agent", subtitle: "Drain3, Cache & Semantic Novelty", x: 40, y: 290 },
-  { key: "metric_intelligence", label: "Metric Intelligence Agent", subtitle: "Windows, Baselines & Isolation Forest", x: 520, y: 290 },
-  { key: "evidence_insight", label: "Evidence & Insight Agent", subtitle: "DuckDB Verification & Day 1 Report", x: 290, y: 440 },
+  { key: "supervisor", label: "Supervisor Agent", subtitle: "Planning, Routing & Review", x: 300, y: 10 },
+  { key: "ingestion", label: "Ingestion Intelligence", subtitle: "Parser Dispatch & Schema Profile", x: 300, y: 135 },
+  { key: "log_analysis", label: "Log Analysis Agent", subtitle: "Drain3, Cache & Semantic Novelty", x: 40, y: 270 },
+  { key: "metric_intelligence", label: "Metric Intelligence Agent", subtitle: "Windows, Baselines & Isolation Forest", x: 560, y: 270 },
+  { key: "correlation", label: "Correlation Agent", subtitle: "Event Graph & Incident Groups", x: 40, y: 420 },
+  { key: "prediction", label: "Prediction Agent", subtitle: "Backtested Forecasts & Heuristic Risk", x: 560, y: 420 },
+  { key: "recommendation", label: "Recommendation Agent", subtitle: "Playbooks, Preconditions & Gates", x: 300, y: 555 },
+  { key: "evidence_insight", label: "Evidence & Insight Agent", subtitle: "Day 1 & 2 Verification + Critic", x: 300, y: 690 },
+  { key: "advisor", label: "Conversational Advisor", subtitle: "On-Demand Read-Only Q&A Tools", x: 640, y: 690 },
 ];
 
 function AgentNodeCard({ data }: NodeProps<Node<AgentNodeData>>) {
@@ -191,7 +195,21 @@ function OrchestrationContent() {
           label: m.label,
           subtitle: m.subtitle,
           agentKey: m.key,
-          nodeState: agentsPayload?.agents?.[m.key] ?? null,
+          nodeState:
+            m.key === "advisor"
+              ? {
+                  agent_name: "advisor",
+                  status: "active",
+                  current_task: "on_demand_qa",
+                  latest_tool: "18_read_only_tools",
+                  tool_calls_count: 18,
+                  duration_ms: 0,
+                  findings_count: 0,
+                  retries: 0,
+                  parallel_group: "interactive",
+                  decisions: [],
+                }
+              : agentsPayload?.agents?.[m.key] ?? null,
           selected: selectedAgentKey === m.key,
           onSelect: (k) => setSelectedAgentKey(k),
         },
@@ -203,8 +221,14 @@ function OrchestrationContent() {
     const ag = agentsPayload?.agents;
     const isWorking = (k: string) => ag?.[k]?.status === "running";
     const metricSkipped = ag?.metric_intelligence?.status === "skipped";
+    const corrSkipped = ag?.correlation?.status === "skipped";
+    const predSkipped = ag?.prediction?.status === "skipped";
+    const recSkipped = ag?.recommendation?.status === "skipped";
     const logReinv = (ag?.log_analysis?.retries ?? 0) > 0;
     const metricReinv = (ag?.metric_intelligence?.retries ?? 0) > 0;
+    const corrReinv = (ag?.correlation?.retries ?? 0) > 0;
+    const predReinv = (ag?.prediction?.retries ?? 0) > 0;
+    const recReinv = (ag?.recommendation?.retries ?? 0) > 0;
 
     const list: Edge[] = [
       {
@@ -223,7 +247,7 @@ function OrchestrationContent() {
         id: "ing-log",
         source: "ingestion",
         target: "log_analysis",
-        label: "2a. Parallel branch",
+        label: "2a. Log events",
         animated: isWorking("log_analysis"),
         style: { stroke: "var(--chart-1)", strokeWidth: 1.75 },
         labelStyle: { fill: "var(--text-primary)", fontSize: 10, fontWeight: 500 },
@@ -235,7 +259,7 @@ function OrchestrationContent() {
         id: "ing-met",
         source: "ingestion",
         target: "metric_intelligence",
-        label: metricSkipped ? "2b. Skipped (no timestamps)" : "2b. Parallel branch",
+        label: metricSkipped ? "2b. Skipped (no ts)" : "2b. Metric & ML",
         animated: isWorking("metric_intelligence"),
         style: {
           stroke: metricSkipped ? "#d97706" : "var(--chart-1)",
@@ -248,66 +272,112 @@ function OrchestrationContent() {
         markerEnd: { type: MarkerType.ArrowClosed, color: metricSkipped ? "#d97706" : "#64748b" },
       },
       {
-        id: "log-ev",
+        id: "log-corr",
         source: "log_analysis",
+        target: "correlation",
+        label: corrSkipped ? "3a. Skipped" : "3a. Correlate",
+        animated: isWorking("correlation"),
+        style: { stroke: corrSkipped ? "#d97706" : "var(--chart-2)", strokeDasharray: corrSkipped ? "5 4" : undefined, strokeWidth: 1.75 },
+        labelStyle: { fill: "var(--text-primary)", fontSize: 10, fontWeight: 500 },
+        labelBgStyle: { fill: "var(--bg-elevated)", fillOpacity: 0.92 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#95a4fc" },
+      },
+      {
+        id: "met-pred",
+        source: "metric_intelligence",
+        target: "prediction",
+        label: predSkipped ? "3b. Abstained" : "3b. Forecast & Risk",
+        animated: isWorking("prediction"),
+        style: { stroke: predSkipped ? "#d97706" : "var(--chart-2)", strokeDasharray: predSkipped ? "5 4" : undefined, strokeWidth: 1.75 },
+        labelStyle: { fill: "var(--text-primary)", fontSize: 10, fontWeight: 500 },
+        labelBgStyle: { fill: "var(--bg-elevated)", fillOpacity: 0.92 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#95a4fc" },
+      },
+      {
+        id: "corr-rec",
+        source: "correlation",
+        target: "recommendation",
+        label: recSkipped ? "4a. Skipped" : "4a. Incidents",
+        animated: isWorking("recommendation"),
+        style: { stroke: recSkipped ? "#d97706" : "var(--chart-4)", strokeWidth: 1.75 },
+        labelStyle: { fill: "var(--text-primary)", fontSize: 10, fontWeight: 500 },
+        labelBgStyle: { fill: "var(--bg-elevated)", fillOpacity: 0.92 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#64748b" },
+      },
+      {
+        id: "pred-rec",
+        source: "prediction",
+        target: "recommendation",
+        label: recSkipped ? "4b. Skipped" : "4b. Risk signals",
+        animated: isWorking("recommendation"),
+        style: { stroke: recSkipped ? "#d97706" : "var(--chart-4)", strokeWidth: 1.75 },
+        labelStyle: { fill: "var(--text-primary)", fontSize: 10, fontWeight: 500 },
+        labelBgStyle: { fill: "var(--bg-elevated)", fillOpacity: 0.92 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#64748b" },
+      },
+      {
+        id: "rec-ev",
+        source: "recommendation",
         target: "evidence_insight",
-        label: "3a. Semantic signals",
+        label: "5. Independent review",
         animated: isWorking("evidence_insight"),
         style: { stroke: "var(--chart-5)", strokeWidth: 1.75 },
         labelStyle: { fill: "var(--text-primary)", fontSize: 10, fontWeight: 500 },
         labelBgStyle: { fill: "var(--bg-elevated)", fillOpacity: 0.92 },
-        labelBgPadding: [6, 3] as [number, number],
         markerEnd: { type: MarkerType.ArrowClosed, color: "#94a3b8" },
       },
       {
-        id: "met-ev",
-        source: "metric_intelligence",
-        target: "evidence_insight",
-        label: "3b. Metric signals",
-        animated: isWorking("evidence_insight"),
-        style: { stroke: "var(--chart-5)", strokeWidth: 1.75 },
-        labelStyle: { fill: "var(--text-primary)", fontSize: 10, fontWeight: 500 },
+        id: "ev-adv",
+        source: "evidence_insight",
+        sourceHandle: "right-out",
+        target: "advisor",
+        targetHandle: "left-in",
+        label: "Interactive Q&A",
+        style: { stroke: "var(--chart-3)", strokeDasharray: "4 4", strokeWidth: 1.5 },
+        labelStyle: { fill: "var(--text-secondary)", fontSize: 10, fontWeight: 500 },
         labelBgStyle: { fill: "var(--bg-elevated)", fillOpacity: 0.92 },
-        labelBgPadding: [6, 3] as [number, number],
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#94a3b8" },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#64748b" },
       },
     ];
 
-    if (logReinv || agentsPayload?.has_reinvestigation) {
+    if (logReinv) {
       list.push({
         id: "ev-reinv-log",
         source: "evidence_insight",
         sourceHandle: "left-out",
         target: "log_analysis",
         targetHandle: "left-in",
-        label: logReinv ? "Reinvestigated" : "Retry path",
-        animated: isWorking("log_analysis"),
-        style: {
-          stroke: logReinv ? "#d97706" : "#94a3b8",
-          strokeDasharray: "6 4",
-          strokeWidth: logReinv ? 2 : 1.25,
-        },
-        labelStyle: { fill: logReinv ? "#b45309" : "#64748b", fontSize: 10 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: logReinv ? "#d97706" : "#94a3b8" },
+        label: "Reinvestigated",
+        style: { stroke: "#d97706", strokeDasharray: "6 4", strokeWidth: 2 },
+        labelStyle: { fill: "#b45309", fontSize: 10 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#d97706" },
       });
     }
-
-    if (metricReinv || agentsPayload?.has_reinvestigation) {
+    if (metricReinv) {
       list.push({
         id: "ev-reinv-met",
         source: "evidence_insight",
         sourceHandle: "right-out",
         target: "metric_intelligence",
         targetHandle: "right-in",
-        label: metricReinv ? "Reinvestigated" : "Retry path",
-        animated: isWorking("metric_intelligence"),
-        style: {
-          stroke: metricReinv ? "#d97706" : "#94a3b8",
-          strokeDasharray: "6 4",
-          strokeWidth: metricReinv ? 2 : 1.25,
-        },
-        labelStyle: { fill: metricReinv ? "#b45309" : "#64748b", fontSize: 10 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: logReinv ? "#d97706" : "#94a3b8" },
+        label: "Reinvestigated",
+        style: { stroke: "#d97706", strokeDasharray: "6 4", strokeWidth: 2 },
+        labelStyle: { fill: "#b45309", fontSize: 10 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#d97706" },
+      });
+    }
+    if (corrReinv || predReinv || recReinv) {
+      const target = corrReinv ? "correlation" : predReinv ? "prediction" : "recommendation";
+      list.push({
+        id: "ev-reinv-day2",
+        source: "evidence_insight",
+        sourceHandle: "left-out",
+        target,
+        targetHandle: "left-in",
+        label: "Day 2 Reinvestigated",
+        style: { stroke: "#d97706", strokeDasharray: "6 4", strokeWidth: 2 },
+        labelStyle: { fill: "#b45309", fontSize: 10 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#d97706" },
       });
     }
 
@@ -357,7 +427,7 @@ function OrchestrationContent() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="h-[600px] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+              <div className="h-[640px] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}
@@ -389,8 +459,24 @@ function OrchestrationContent() {
               <CardDescription>{selectedAgentMeta?.subtitle}</CardDescription>
             </CardHeader>
 
-            <CardContent className="max-h-[600px] space-y-4 overflow-y-auto pt-4">
-              {selectedTraces.length === 0 ? (
+            <CardContent className="max-h-[640px] space-y-4 overflow-y-auto pt-4">
+              {selectedAgentKey === "advisor" ? (
+                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-xs">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Interactive Conversational AI Advisor
+                  </div>
+                  <p className="leading-relaxed text-[var(--text-secondary)]">
+                    Operates as a dedicated on-demand workflow over persisted run artifacts without
+                    re-running heavy ingestion or mining pipelines. Backed by 18 read-only tools.
+                  </p>
+                  <a
+                    href={`/analysis/advisor?runId=${encodeURIComponent(selectedRun?.id || "")}`}
+                    className="inline-flex items-center rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)]"
+                  >
+                    Open AI Advisor Workspace
+                  </a>
+                </div>
+              ) : selectedTraces.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[var(--border-subtle)] py-10 text-center text-xs text-[var(--text-muted)]">
                   No execution trace recorded for this agent yet.
                 </div>

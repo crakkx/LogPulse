@@ -2,7 +2,12 @@
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from app.agents.contracts.schemas import CandidateAnomaly
+from app.agents.contracts.schemas import CandidateAnomaly, Day2ValidationVerdict
+from app.services.evidence.day2_validation import (
+    verify_incident_deterministically,
+    verify_prediction_deterministically,
+    verify_recommendation_deterministically,
+)
 from app.services.evidence.service import (
     recalculate_metric_in_window,
     retrieve_window_evidence_duckdb,
@@ -123,3 +128,80 @@ class EvidenceVerificationToolkit:
             )
             box["output"] = {"top_anomaly": ranked[0].anomaly_id if ranked else None}
             return ranked
+
+    def check_correlation_support(
+        self,
+        incident: Dict[str, Any],
+        csv_path: Path,
+        verified_anomaly_ids: set[str],
+        cutoff_timestamp: Optional[str] = None,
+    ) -> Day2ValidationVerdict:
+        with self.tracer.traced_tool(
+            self.trace_id,
+            self.agent_name,
+            "check_correlation_support",
+            {"incident_id": incident.get("incident_id")},
+        ) as box:
+            verdict = verify_incident_deterministically(
+                incident=incident,
+                csv_path=csv_path,
+                verified_anomaly_ids=verified_anomaly_ids,
+                cutoff_timestamp=cutoff_timestamp,
+            )
+            box["output"] = {
+                "status": verdict.status,
+                "errors": verdict.validation_errors,
+            }
+            return verdict
+
+    def check_prediction_support(
+        self,
+        prediction: Dict[str, Any],
+        csv_path: Path,
+        risk_assessments: List[Dict[str, Any]],
+        cutoff_timestamp: Optional[str] = None,
+    ) -> Day2ValidationVerdict:
+        with self.tracer.traced_tool(
+            self.trace_id,
+            self.agent_name,
+            "check_prediction_support",
+            {"prediction_id": prediction.get("prediction_id"), "service": prediction.get("affected_service")},
+        ) as box:
+            verdict = verify_prediction_deterministically(
+                prediction=prediction,
+                csv_path=csv_path,
+                risk_assessments=risk_assessments,
+                cutoff_timestamp=cutoff_timestamp,
+            )
+            box["output"] = {
+                "status": verdict.status,
+                "errors": verdict.validation_errors,
+            }
+            return verdict
+
+    def check_recommendation_support(
+        self,
+        rec: Dict[str, Any],
+        csv_path: Path,
+        incident_ids: set[str],
+        prediction_ids: set[str],
+        anomaly_ids: set[str],
+    ) -> Day2ValidationVerdict:
+        with self.tracer.traced_tool(
+            self.trace_id,
+            self.agent_name,
+            "check_recommendation_support",
+            {"recommendation_id": rec.get("recommendation_id"), "action_type": rec.get("action_type")},
+        ) as box:
+            verdict = verify_recommendation_deterministically(
+                rec=rec,
+                csv_path=csv_path,
+                incident_ids=incident_ids,
+                prediction_ids=prediction_ids,
+                anomaly_ids=anomaly_ids,
+            )
+            box["output"] = {
+                "status": verdict.status,
+                "errors": verdict.validation_errors,
+            }
+            return verdict

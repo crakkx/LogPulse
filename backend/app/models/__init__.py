@@ -15,6 +15,22 @@ from app.models.analysis import (
     FeatureDefinitionRecord,
     ValidationResultRecord,
 )
+from app.models.analysis_day2 import (
+    AdvisorMessageRecord,
+    AdvisorSessionRecord,
+    AdvisorToolCallRecord,
+    CorrelationRelationshipRecord,
+    FinalReportRecord,
+    IncidentAnomalyLink,
+    IncidentRecord,
+    IncidentTimelineEventRecord,
+    MetricForecastRecord,
+    PredictionRecord,
+    PredictionRunRecord,
+    RecommendationRecord,
+    RecommendationValidationRecord,
+    RiskAssessmentRecord,
+)
 from app.models.log_format import LogFormat
 from app.models.parser_validation_run import LLMDiscoveryRun, ParserValidationRun
 from app.models.parser_version import ParserVersion
@@ -46,4 +62,18 @@ __all__ = [
     "AnomalyEvidence",
     "ValidationResultRecord",
     "Day1Report",
+    "IncidentRecord",
+    "IncidentAnomalyLink",
+    "CorrelationRelationshipRecord",
+    "IncidentTimelineEventRecord",
+    "PredictionRunRecord",
+    "PredictionRecord",
+    "MetricForecastRecord",
+    "RiskAssessmentRecord",
+    "RecommendationRecord",
+    "RecommendationValidationRecord",
+    "AdvisorSessionRecord",
+    "AdvisorMessageRecord",
+    "AdvisorToolCallRecord",
+    "FinalReportRecord",
 ]

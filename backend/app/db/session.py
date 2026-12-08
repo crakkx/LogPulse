@@ -1,23 +1,54 @@
-"""SQLAlchemy engine and session management."""
-from collections.abc import Generator
+"""SQLAlchemy engine and session management with parallel-safe SQLite WAL locking."""
+from contextlib import contextmanager
+import threading
+from collections.abc import Generator, Iterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+
+SQLITE_WRITE_LOCK = threading.Lock()
+
+
+@contextmanager
+def sqlite_write_guard(db: Session) -> Iterator[None]:
+    dialect = db.bind.dialect.name if db.bind is not None else ""
+    if dialect == "sqlite":
+        with SQLITE_WRITE_LOCK:
+            yield
+    else:
+        yield
 
 
 def build_engine(database_url: str | None = None):
     url = database_url or get_settings().database_url
     connect_args = {}
-    if url.startswith("sqlite"):
+    is_sqlite = url.startswith("sqlite")
+    if is_sqlite:
         connect_args["check_same_thread"] = False
-    return create_engine(
+        connect_args["timeout"] = 30.0
+    engine = create_engine(
         url,
         pool_pre_ping=True,
         connect_args=connect_args,
         future=True,
     )
+    if is_sqlite:
+        @event.listens_for(engine, "connect")
+        def _set_sqlite_pragmas(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA busy_timeout=30000")
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+    return engine
+
+
+def safe_commit(db: Session) -> None:
+    """Serialize SQLite commits across parallel LangGraph worker threads cleanly."""
+    with sqlite_write_guard(db):
+        db.commit()
 
 
 _engine = None

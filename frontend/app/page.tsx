@@ -9,7 +9,11 @@ import {
   CheckCircle2,
   Database,
   Layers,
+  ListChecks,
+  MessageSquare,
+  Network,
   RefreshCw,
+  TrendingUp,
   UploadCloud,
   Workflow,
 } from "lucide-react";
@@ -132,6 +136,10 @@ export default function OverviewPage() {
     () => runs.reduce((acc, r) => acc + (r.verified_anomalies || 0), 0),
     [runs]
   );
+  const latestDay2Run = useMemo(
+    () => runs.find((r) => (r.correlated_incidents ?? 0) > 0 || (r.recommendations_count ?? 0) > 0) || latestRun,
+    [runs, latestRun]
+  );
 
   const timelineData = useMemo(() => {
     if (trendTab === "timeline" && exploration?.timeline && exploration.timeline.length > 0) {
@@ -231,7 +239,7 @@ export default function OverviewPage() {
               value={formatNumber(totalVerifiedAnomalies)}
               subtext={
                 latestRun
-                  ? `Latest: ${latestRun.verified_anomalies} verified (${latestRun.dataset})`
+                  ? `Latest: ${latestRun.verified_anomalies} verified · ${latestRun.correlated_incidents ?? 0} incidents`
                   : `${runs.length} analysis runs`
               }
               icon={AlertTriangle}
@@ -244,6 +252,64 @@ export default function OverviewPage() {
               icon={Layers}
             />
           </div>
+
+          {/* Day 2 Predictive Incident Intelligence Row */}
+          {latestDay2Run && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+              <Link
+                href={`/analysis/correlations?runId=${encodeURIComponent(latestDay2Run.id)}`}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 hover:bg-[var(--bg-muted)] transition-colors"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                  <span>Correlated Incidents</span>
+                  <Network className="h-4 w-4" />
+                </div>
+                <div className="mt-2 text-xl font-semibold tabular-nums">
+                  {latestDay2Run.correlated_incidents ?? 0}
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--accent-link)]">Inspect graphs & timelines →</div>
+              </Link>
+              <Link
+                href={`/analysis/predictions?runId=${encodeURIComponent(latestDay2Run.id)}`}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 hover:bg-[var(--bg-muted)] transition-colors"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                  <span>Predicted Risks</span>
+                  <TrendingUp className="h-4 w-4" />
+                </div>
+                <div className="mt-2 text-xl font-semibold tabular-nums">
+                  {latestDay2Run.predicted_risks ?? 0}
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--accent-link)]">View forecasts & risk →</div>
+              </Link>
+              <Link
+                href={`/analysis/recommendations?runId=${encodeURIComponent(latestDay2Run.id)}`}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 hover:bg-[var(--bg-muted)] transition-colors"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                  <span>Validated Actions</span>
+                  <ListChecks className="h-4 w-4" />
+                </div>
+                <div className="mt-2 text-xl font-semibold tabular-nums">
+                  {latestDay2Run.recommendations_count ?? 0}
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--accent-link)]">Diagnostics & approvals →</div>
+              </Link>
+              <Link
+                href={`/analysis/advisor?runId=${encodeURIComponent(latestDay2Run.id)}`}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--kpi-blue)] p-4 hover:opacity-95 transition-opacity"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--text-primary)]">
+                  <span>AI Operational Advisor</span>
+                  <MessageSquare className="h-4 w-4" />
+                </div>
+                <div className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
+                  Ask {latestDay2Run.dataset} Q&amp;A
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--text-secondary)]">18 evidence-backed tools →</div>
+              </Link>
+            </div>
+          )}
 
           {/* Main Asymmetric Grid Row 1: 8-col Trend Chart + 4-col Format Reuse List */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
