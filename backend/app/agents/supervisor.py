@@ -112,7 +112,10 @@ def run_supervisor_node(
     if reinvest_reqs:
         req = reinvest_reqs[0]
         target = str(req.get("target_agent") or "log_analysis")
-        if target in ("log_analysis", "metric_intelligence") and retry_counts.get(target, 0) < max_reinvest:
+        if (
+            target in ("log_analysis", "metric_intelligence", "correlation", "prediction", "recommendation")
+            and retry_counts.get(target, 0) < max_reinvest
+        ):
             decision = SupervisorDecision(
                 action="reinvestigate",
                 selected_agents=[target],  # type: ignore[list-item]
@@ -122,7 +125,7 @@ def run_supervisor_node(
                 missing_evidence=[str(req.get("task") or "")],
                 status="continue",
             )
-            tracer.update_run_phase("running", f"reinvestigating_{target}", 80.0)
+            tracer.update_run_phase("running", f"reinvestigating_{target}", 82.0)
             ev = tracer.finish_agent_execution(
                 trace,
                 status="completed",
@@ -270,13 +273,163 @@ def run_supervisor_node(
             "agent_trace": [ev],
         }
 
-    # 6. All done -> Finalize
+    # 6. Day 2 Multi-Agent Orchestration when enabled (Correlation, Prediction, Recommendation, Day 2 Review)
+    enable_day2 = bool(
+        (state.get("config") or {}).get("enable_day2")
+        or state.get("investigation_mode") in ("day2", "replay")
+    )
+    if enable_day2:
+        schema_prof = state.get("schema_profile") or {}
+        ts_cov = float(schema_prof.get("timestamp_coverage_pct") or 0.0)
+        total_recs = int(schema_prof.get("total_records") or 0)
+        verified_anoms = list(state.get("verified_anomalies") or [])
+
+        # 6a. Dispatch Correlation + Prediction (concurrently when both applicable, or skip cleanly)
+        if "correlation" not in completed_tasks or "prediction" not in completed_tasks:
+            day2_selected: List[Any] = []
+            day2_skipped: List[Dict[str, str]] = []
+            auto_completed: List[str] = []
+
+            if "correlation" not in completed_tasks:
+                if verified_anoms:
+                    day2_selected.append("correlation")
+                else:
+                    day2_skipped.append(
+                        {"method": "correlation_agent", "reason": "No verified Day 1 anomalies present to correlate."}
+                    )
+                    auto_completed.append("correlation")
+
+            if "prediction" not in completed_tasks:
+                if ts_cov > 0.0 and total_recs >= 4:
+                    day2_selected.append("prediction")
+                else:
+                    day2_skipped.append(
+                        {
+                            "method": "prediction_agent",
+                            "reason": f"Insufficient timestamped history for forecasting (ts_coverage={ts_cov}%, records={total_recs}).",
+                        }
+                    )
+                    auto_completed.append("prediction")
+
+            if day2_selected:
+                decision = SupervisorDecision(
+                    action="dispatch_day2_correlation_prediction",
+                    selected_agents=day2_selected,
+                    decision_summary=(
+                        f"Dispatching Day 2 specialist branch(es) [{', '.join(day2_selected)}] "
+                        f"for {len(verified_anoms)} verified anomalies ({total_recs} records)."
+                    ),
+                    status="continue",
+                )
+                tracer.update_run_phase("running", "day2_correlation_prediction", 78.0)
+                ev = tracer.finish_agent_execution(
+                    trace,
+                    status="completed",
+                    decision_summary=decision.decision_summary,
+                    routing_decision=decision.model_dump(),
+                )
+                return {
+                    "supervisor_decision": decision.model_dump(),
+                    "dispatched_branches": day2_selected,
+                    "skipped_methods": day2_skipped,
+                    "completed_tasks": auto_completed,
+                    "iteration_count": iteration,
+                    "agent_trace": [ev],
+                }
+            elif auto_completed:
+                # Both correlation & prediction skipped (e.g. completely benign dataset without timestamps)
+                ev = tracer.finish_agent_execution(
+                    trace,
+                    status="completed",
+                    decision_summary="Skipped correlation & prediction cleanly due to empty anomaly/history prerequisites.",
+                )
+                return {
+                    "skipped_methods": day2_skipped,
+                    "completed_tasks": auto_completed,
+                    "iteration_count": iteration,
+                    "agent_trace": [ev],
+                }
+
+        # 6b. Recommendation Agent: run when incidents, elevated risks, OR ongoing verified anomalies exist
+        if "recommendation" not in completed_tasks:
+            incidents = list(state.get("incident_groups") or [])
+            predictions = list(state.get("predictions") or [])
+            elevated_preds = [
+                p
+                for p in predictions
+                if p.get("prediction_type") in ("forecast_threshold_breach", "emerging_risk")
+                and p.get("risk_level") in ("high", "medium")
+            ]
+            if incidents or elevated_preds or verified_anoms:
+                decision = SupervisorDecision(
+                    action="run_recommendation",
+                    selected_agents=["recommendation"],
+                    decision_summary=(
+                        f"Dispatching Recommendation Agent across {len(incidents)} incident(s) and "
+                        f"{len(elevated_preds)} elevated prediction(s)."
+                    ),
+                    status="continue",
+                )
+                tracer.update_run_phase("running", "recommendation_generation", 86.0)
+                ev = tracer.finish_agent_execution(
+                    trace, status="completed", decision_summary=decision.decision_summary, routing_decision=decision.model_dump()
+                )
+                return {
+                    "supervisor_decision": decision.model_dump(),
+                    "iteration_count": iteration,
+                    "agent_trace": [ev],
+                }
+            else:
+                ev = tracer.finish_agent_execution(
+                    trace,
+                    status="completed",
+                    decision_summary="No verified incidents or elevated risks; skipping forced recommendations.",
+                )
+                return {
+                    "skipped_methods": [
+                        {
+                            "method": "recommendation_agent",
+                            "reason": "No meaningful incidents, verified anomalies, or elevated risks detected.",
+                        }
+                    ],
+                    "completed_tasks": ["recommendation"],
+                    "iteration_count": iteration,
+                    "agent_trace": [ev],
+                }
+
+        # 6c. Independent Day 2 Evidence & Insight Verification + Final Report
+        if "day2_review" not in completed_tasks or state.get("_needs_day2_revalidation"):
+            decision = SupervisorDecision(
+                action="run_day2_review",
+                selected_agents=["evidence_insight"],
+                decision_summary="Dispatching Evidence & Insight Agent to independently verify Day 2 incidents, forecasts, and recommendations.",
+                status="continue",
+            )
+            tracer.update_run_phase("running", "day2_evidence_review", 92.0)
+            ev = tracer.finish_agent_execution(
+                trace, status="completed", decision_summary=decision.decision_summary, routing_decision=decision.model_dump()
+            )
+            return {
+                "supervisor_decision": decision.model_dump(),
+                "iteration_count": iteration,
+                "agent_trace": [ev],
+            }
+
+    # 7. All done -> Finalize
     has_lims = bool(state.get("limitations") or state.get("unresolved_findings"))
     term_status = "completed_with_limitations" if has_lims else "completed"
     decision = SupervisorDecision(
         action="finalize",
         selected_agents=[],
-        decision_summary=f"Investigation complete ({term_status}). Verified {len(state.get('verified_anomalies') or [])} anomalies.",
+        decision_summary=(
+            f"Investigation complete ({term_status}). Verified {len(state.get('verified_anomalies') or [])} anomalies"
+            + (
+                f", {len(state.get('incident_groups') or [])} incidents, {len(state.get('predictions') or [])} predictions, "
+                f"{len(state.get('recommendations') or [])} recommendations."
+                if enable_day2
+                else "."
+            )
+        ),
         status=term_status,  # type: ignore[arg-type]
     )
     ev = tracer.finish_agent_execution(

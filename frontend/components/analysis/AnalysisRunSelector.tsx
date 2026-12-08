@@ -19,7 +19,7 @@ const SUB_TABS = [
   { href: "/analysis/events", label: "Event Intelligence" },
   { href: "/analysis/metrics", label: "Metric Intelligence" },
   { href: "/analysis/evidence", label: "Evidence Explorer" },
-  { href: "/analysis/summary", label: "Day 1 Summary" },
+  { href: "/analysis/summary", label: "Reports" },
 ];
 
 export function useSelectedAnalysisRun() {
@@ -114,7 +114,15 @@ export function AnalysisHeaderBar({
       <PageHeader
         title={title}
         description={subtitle}
-        badge={<Badge variant="muted">Day 1 Scope</Badge>}
+        badge={
+          selectedRun?.investigation_mode === "replay" ? (
+            <Badge variant="warning">Historical Replay</Badge>
+          ) : selectedRun && selectedRun.investigation_mode !== "day1" ? (
+            <Badge variant="teal">Unified Day 1 + Day 2</Badge>
+          ) : (
+            <Badge variant="muted">Day 1 Scope</Badge>
+          )
+        }
         actions={
           <>
             <Select

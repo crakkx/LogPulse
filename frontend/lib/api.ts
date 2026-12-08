@@ -1,10 +1,13 @@
 import type {
+  AdvisorMessageItem,
+  AdvisorSessionItem,
   AgentDecisionTrace,
   AgentsGraphPayload,
   AnalysisRun,
   AnomalyDetailResponse,
   AnomalyItem,
   BaselineItem,
+  CorrelatedIncidentItem,
   Day1SummaryPayload,
   EventTemplateItem,
   ExplorationReport,
@@ -13,7 +16,9 @@ import type {
   OverviewStats,
   ParserDetail,
   ParserVersion,
+  PredictionsPayload,
   ProcessingJob,
+  RecommendationRecordItem,
   SandboxValidationResult,
   SchemaField,
   StructuredLogRow,
@@ -377,6 +382,11 @@ export const api = {
     artifact:
       | "summary_md"
       | "summary_json"
+      | "final_report_md"
+      | "final_report_json"
+      | "correlation_graph"
+      | "predictions"
+      | "recommendations"
       | "anomalies"
       | "evidence"
       | "agent_trace"
@@ -387,4 +397,97 @@ export const api = {
       | "enriched_parquet"
       | "features_parquet"
   ) => `${API_BASE}/api/v1/analysis/runs/${runId}/download?artifact=${artifact}`,
+
+  startInvestigation: (body: {
+    processing_job_id?: string;
+    uploaded_file_id?: string;
+    source_analysis_run_id?: string;
+    run_id?: string;
+    baseline_run_id?: string;
+    investigation_mode?: "day1" | "day2" | "replay";
+    enable_day2?: boolean;
+    cutoff_timestamp?: string;
+    forecast_horizons_minutes?: number[];
+    window_seconds?: number[];
+    use_llm_classification?: boolean;
+    enable_isolation_forest?: boolean;
+    enable_sequence_analysis?: boolean;
+    max_reinvestigations?: number;
+  }) =>
+    apiFetch<AnalysisRun>("/api/v1/investigations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+
+  listInvestigationIncidents: (runId: string, params?: { service?: string; severity?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.service) qs.set("service", params.service);
+    if (params?.severity) qs.set("severity", params.severity);
+    return apiFetch<{ analysis_run_id: string; total: number; items: CorrelatedIncidentItem[] }>(
+      `/api/v1/investigations/${runId}/incidents?${qs.toString()}`
+    );
+  },
+
+  listInvestigationPredictions: (runId: string, params?: { service?: string; risk_level?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.service) qs.set("service", params.service);
+    if (params?.risk_level) qs.set("risk_level", params.risk_level);
+    return apiFetch<PredictionsPayload>(
+      `/api/v1/investigations/${runId}/predictions?${qs.toString()}`
+    );
+  },
+
+  listInvestigationRecommendations: (runId: string, params?: { priority?: string; action_type?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.priority) qs.set("priority", params.priority);
+    if (params?.action_type) qs.set("action_type", params.action_type);
+    return apiFetch<{ analysis_run_id: string; total: number; items: RecommendationRecordItem[] }>(
+      `/api/v1/investigations/${runId}/recommendations?${qs.toString()}`
+    );
+  },
+
+  getInvestigationSummary: (runId: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/investigations/${runId}/summary`),
+
+  getInvestigationTrace: (runId: string) =>
+    apiFetch<{
+      analysis_run_id: string;
+      status: string;
+      traces: AgentDecisionTrace[];
+      validation_results: Array<Record<string, unknown>>;
+      day2_validation_results: Array<{
+        finding_id: string;
+        finding_type: string;
+        status: string;
+        verified_claims: string[];
+        unsupported_claims: string[];
+        validation_errors: string[];
+        target_agent: string | null;
+        reinvestigation_task: string | null;
+        attempt_number: number;
+      }>;
+    }>(`/api/v1/investigations/${runId}/trace`),
+
+  createAdvisorSession: (body: { analysis_run_id: string; title?: string }) =>
+    apiFetch<AdvisorSessionItem>("/api/v1/advisor/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+
+  listAdvisorSessions: (analysisRunId?: string) => {
+    const qs = analysisRunId ? `?analysis_run_id=${encodeURIComponent(analysisRunId)}` : "";
+    return apiFetch<AdvisorSessionItem[]>(`/api/v1/advisor/sessions${qs}`);
+  },
+
+  getAdvisorSessionMessages: (sessionId: string) =>
+    apiFetch<AdvisorSessionItem>(`/api/v1/advisor/sessions/${sessionId}/messages`),
+
+  sendAdvisorMessage: (sessionId: string, question: string) =>
+    apiFetch<AdvisorMessageItem>(`/api/v1/advisor/sessions/${sessionId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    }),
 };

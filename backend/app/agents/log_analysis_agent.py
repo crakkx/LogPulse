@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.session import safe_commit
 from app.llm.providers.base import BaseLLMProvider
 from app.models.analysis import EventTemplateRecord
 from app.orchestration.state import AnalysisState
@@ -70,7 +71,12 @@ def run_log_analysis_agent(
 
     schema_profile = state.get("schema_profile") or {}
     toolkit.inspect_dataset_profile(schema_profile)
-    hist_templates = toolkit.get_event_history(str(state.get("dataset_id") or "unknown"))
+    # In replay mode (cutoff_timestamp set), never pull cross-run templates that may post-date cutoff!
+    hist_templates = (
+        set()
+        if state.get("cutoff_timestamp")
+        else toolkit.get_event_history(str(state.get("dataset_id") or "unknown"))
+    )
 
     # 1. Drain3 template mining with chronological isolation
     mine_res = toolkit.mine_event_templates(
@@ -112,7 +118,7 @@ def run_log_analysis_agent(
                 schema_version=settings.classification_schema_version,
             )
         )
-    db.commit()
+    safe_commit(db)
 
     # 4. Dynamic detector invocation based on dataset characteristics
     findings: List[Dict[str, Any]] = []

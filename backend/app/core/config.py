@@ -59,9 +59,9 @@ class Settings(BaseSettings):
     max_sample_lines: int = Field(default=45, ge=10, le=200)
     max_llm_sample_lines: int = Field(default=20, ge=5, le=50)
 
-    # Multi-Agent Day 1 Budgets & ML Settings
-    max_agent_iterations: int = Field(default=10, ge=2, le=30)
-    max_tool_calls: int = Field(default=60, ge=10, le=200)
+    # Multi-Agent Day 1 + Day 2 Budgets & ML Settings
+    max_agent_iterations: int = Field(default=18, ge=2, le=40)
+    max_tool_calls: int = Field(default=120, ge=10, le=400)
     max_agent_llm_calls: int = Field(default=20, ge=2, le=100)
     max_reinvestigations: int = Field(default=2, ge=0, le=5)
     agent_timeout_seconds: float = Field(default=180.0, ge=15.0, le=900.0)
@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     classification_schema_version: str = Field(default="v1")
     isolation_forest_seed: int = Field(default=42)
     default_window_sizes: str = Field(default="30,60")
+    default_forecast_horizons: str = Field(default="1,5,10,15")
+    max_correlation_window_seconds: float = Field(default=60.0, ge=5.0, le=600.0)
+    max_advisor_tool_turns: int = Field(default=6, ge=1, le=12)
 
     # API & CORS
     backend_cors_origins: str = Field(
@@ -115,6 +118,15 @@ class Settings(BaseSettings):
             if s.isdigit() and int(s) > 0:
                 out.append(int(s))
         return out or [30, 60]
+
+    @property
+    def parsed_forecast_horizons(self) -> List[int]:
+        out: List[int] = []
+        for x in self.default_forecast_horizons.split(","):
+            s = x.strip()
+            if s.isdigit() and int(s) > 0:
+                out.append(int(s))
+        return out or [1, 5, 10, 15]
 
     @property
     def max_upload_bytes(self) -> int:

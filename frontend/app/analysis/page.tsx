@@ -33,9 +33,12 @@ export default function AnalysisControlCenterPage() {
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [sourceMode, setSourceMode] = useState<"job" | "upload">("job");
+  const [sourceMode, setSourceMode] = useState<"job" | "upload" | "reuse">("job");
+  const [investigationMode, setInvestigationMode] = useState<"day2" | "replay" | "day1">("day2");
   const [selectedJobId, setSelectedJobId] = useState("");
   const [selectedUploadId, setSelectedUploadId] = useState("");
+  const [selectedSourceRunId, setSelectedSourceRunId] = useState("");
+  const [cutoffTimestamp, setCutoffTimestamp] = useState("");
   const [customRunId, setCustomRunId] = useState("");
   const [baselineRunId, setBaselineRunId] = useState("");
   const [windowInput, setWindowInput] = useState("60, 300");
@@ -61,6 +64,7 @@ export default function AnalysisControlCenterPage() {
       setRuns(runsRes);
       setSelectedJobId((prev) => prev || (jobsRes.items[0]?.id ?? ""));
       setSelectedUploadId((prev) => prev || (uploadsRes.items[0]?.id ?? ""));
+      setSelectedSourceRunId((prev) => prev || (runsRes.find((r) => r.verified_anomalies >= 0 && r.status.startsWith("completed"))?.id ?? runsRes[0]?.id ?? ""));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load control center data");
@@ -79,6 +83,7 @@ export default function AnalysisControlCenterPage() {
           setRuns(runsRes);
           setSelectedJobId((prev) => prev || (jobsRes.items[0]?.id ?? ""));
           setSelectedUploadId((prev) => prev || (uploadsRes.items[0]?.id ?? ""));
+          setSelectedSourceRunId((prev) => prev || (runsRes.find((r) => r.status.startsWith("completed"))?.id ?? runsRes[0]?.id ?? ""));
           setError(null);
         }
       })
@@ -112,11 +117,19 @@ export default function AnalysisControlCenterPage() {
     setError(null);
 
     if (sourceMode === "job" && !selectedJobId) {
-      setError("Select a completed Processing Job first, or switch to Raw Upload.");
+      setError("Select a completed Processing Job first, or switch source tab.");
       return;
     }
     if (sourceMode === "upload" && !selectedUploadId) {
       setError("Select an uploaded log file first.");
+      return;
+    }
+    if (sourceMode === "reuse" && !selectedSourceRunId) {
+      setError("Select an existing completed Analysis Run to reuse Day 1 artifacts.");
+      return;
+    }
+    if (investigationMode === "replay" && !cutoffTimestamp.trim()) {
+      setError("Provide a cutoff ISO timestamp (e.g. 2017-05-16T06:10:00) for historical replay.");
       return;
     }
 
@@ -127,9 +140,10 @@ export default function AnalysisControlCenterPage() {
 
     setLaunching(true);
     try {
-      const created = await api.startAnalysisRun({
+      const common = {
         processing_job_id: sourceMode === "job" ? selectedJobId : undefined,
         uploaded_file_id: sourceMode === "upload" ? selectedUploadId : undefined,
+        source_analysis_run_id: sourceMode === "reuse" ? selectedSourceRunId : undefined,
         run_id: customRunId.trim() || undefined,
         baseline_run_id: baselineRunId.trim() || undefined,
         window_seconds: parsedWindows.length ? parsedWindows : [60, 300],
@@ -137,7 +151,16 @@ export default function AnalysisControlCenterPage() {
         enable_isolation_forest: enableIforest,
         enable_sequence_analysis: enableSeq,
         max_reinvestigations: maxReinvestigations,
-      });
+      };
+      const created =
+        investigationMode === "day1"
+          ? await api.startAnalysisRun(common)
+          : await api.startInvestigation({
+              ...common,
+              investigation_mode: investigationMode,
+              enable_day2: true,
+              cutoff_timestamp: investigationMode === "replay" ? cutoffTimestamp.trim() : undefined,
+            });
       await loadAll();
       router.push(`/analysis/orchestration?runId=${encodeURIComponent(created.id)}`);
     } catch (err) {
@@ -159,9 +182,9 @@ export default function AnalysisControlCenterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Analysis Runs"
-        description="Configure and launch bounded multi-agent anomaly detection and evidence verification workflows."
-        badge={<Badge variant="muted">Day 1 Scope Only</Badge>}
+        title="Analysis & Investigation Runs"
+        description="Launch unified Day 1 + Day 2 multi-agent investigations, artifact reuse runs, or timestamp-isolated replay."
+        badge={<Badge variant="teal">Day 1 + Day 2 Orchestrator</Badge>}
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={() => void loadAll()}>
@@ -180,8 +203,8 @@ export default function AnalysisControlCenterPage() {
       <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--kpi-lavender)] px-4 py-3 text-xs text-[var(--text-primary)]">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
         <span>
-          <strong>Scope:</strong> Detects anomalous templates, metric spikes, and early warnings with
-          DuckDB verification. Cross-service root-cause inference and forecasting are excluded from Day 1.
+          <strong>Unified Pipeline:</strong> Runs Day 1 semantic & ML anomaly detection plus Day 2
+          event correlation, backtested forecasting, safety-gated recommendations, and independent verification.
         </span>
       </div>
 
@@ -197,7 +220,43 @@ export default function AnalysisControlCenterPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleLaunch} className="space-y-4">
-              <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
+                <button
+                  type="button"
+                  onClick={() => setInvestigationMode("day2")}
+                  className={`rounded-md py-1.5 text-xs transition-colors cursor-pointer ${
+                    investigationMode === "day2"
+                      ? "bg-[var(--kpi-blue)] font-medium text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  Full Day 2
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvestigationMode("replay")}
+                  className={`rounded-md py-1.5 text-xs transition-colors cursor-pointer ${
+                    investigationMode === "replay"
+                      ? "bg-[var(--kpi-blue)] font-medium text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  Replay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvestigationMode("day1")}
+                  className={`rounded-md py-1.5 text-xs transition-colors cursor-pointer ${
+                    investigationMode === "day1"
+                      ? "bg-[var(--kpi-blue)] font-medium text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  Day 1 Only
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
                 <button
                   type="button"
                   onClick={() => setSourceMode("job")}
@@ -208,6 +267,17 @@ export default function AnalysisControlCenterPage() {
                   }`}
                 >
                   Extracted Job
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSourceMode("reuse")}
+                  className={`rounded-md py-1.5 text-xs transition-colors cursor-pointer ${
+                    sourceMode === "reuse"
+                      ? "bg-[var(--bg-muted)] font-medium text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  Reuse Run
                 </button>
                 <button
                   type="button"
@@ -233,12 +303,30 @@ export default function AnalysisControlCenterPage() {
                     className="w-full"
                   >
                     {jobs.length === 0 && (
-                      <option value="">No completed jobs — switch to Raw Upload</option>
+                      <option value="">No completed jobs — switch source</option>
                     )}
                     {jobs.map((j) => (
                       <option key={j.id} value={j.id}>
                         {j.original_filename || j.format_name || j.run_id} (
                         {j.parsed_records.toLocaleString()} rows)
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : sourceMode === "reuse" ? (
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    Reuse Existing Analysis Run (Skips Re-Ingestion & Day 1 Mining)
+                  </label>
+                  <Select
+                    value={selectedSourceRunId}
+                    onChange={(e) => setSelectedSourceRunId(e.target.value)}
+                    className="w-full"
+                  >
+                    {runs.length === 0 && <option value="">No completed runs available</option>}
+                    {runs.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.dataset} / {r.run_id} ({r.verified_anomalies} anomalies)
                       </option>
                     ))}
                   </Select>
@@ -260,6 +348,19 @@ export default function AnalysisControlCenterPage() {
                       </option>
                     ))}
                   </Select>
+                </div>
+              )}
+
+              {investigationMode === "replay" && (
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    Replay Cutoff Timestamp (Hides Future Logs)
+                  </label>
+                  <Input
+                    value={cutoffTimestamp}
+                    onChange={(e) => setCutoffTimestamp(e.target.value)}
+                    placeholder="e.g. 2017-05-16T06:10:00"
+                  />
                 </div>
               )}
 
@@ -424,6 +525,16 @@ export default function AnalysisControlCenterPage() {
                               Anomalies
                             </Button>
                           </Link>
+                          <Link href={`/analysis/correlations?runId=${encodeURIComponent(r.id)}`}>
+                            <Button variant="secondary" size="sm">
+                              Incidents ({r.correlated_incidents ?? 0})
+                            </Button>
+                          </Link>
+                          <Link href={`/analysis/advisor?runId=${encodeURIComponent(r.id)}`}>
+                            <Button variant="outline" size="sm">
+                              Advisor
+                            </Button>
+                          </Link>
                           <Link href={`/analysis/summary?runId=${encodeURIComponent(r.id)}`}>
                             <Button variant="ghost" size="sm">
                               <FileText className="h-3.5 w-3.5" />
@@ -439,7 +550,16 @@ export default function AnalysisControlCenterPage() {
                           Verified: <strong className="text-[var(--text-primary)]">{r.verified_anomalies}</strong>
                         </span>
                         <span className="tabular-nums">
-                          Unresolved: <strong className="text-[var(--text-primary)]">{r.unresolved_findings}</strong>
+                          Incidents: <strong className="text-[var(--text-primary)]">{r.correlated_incidents ?? 0}</strong>
+                        </span>
+                        <span className="tabular-nums">
+                          Risks: <strong className="text-[var(--text-primary)]">{r.predicted_risks ?? 0}</strong>
+                        </span>
+                        <span className="tabular-nums">
+                          Recs: <strong className="text-[var(--text-primary)]">{r.recommendations_count ?? 0}</strong>
+                        </span>
+                        <span className="tabular-nums">
+                          Mode: <strong className="text-[var(--text-primary)]">{r.investigation_mode || "day1"}</strong>
                         </span>
                         <span className="inline-flex items-center gap-1 tabular-nums">
                           <Wrench className="h-3 w-3" />

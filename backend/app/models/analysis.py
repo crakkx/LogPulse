@@ -1,6 +1,14 @@
 """ORM models for Day 1 Multi-Agent Analysis, Observability, Event Intelligence, Baselines, Detectors, and Findings."""
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
+if TYPE_CHECKING:
+    from app.models.analysis_day2 import (
+        FinalReportRecord,
+        IncidentRecord,
+        PredictionRecord,
+        RecommendationRecord,
+    )
 
 from sqlalchemy import (
     Boolean,
@@ -29,6 +37,12 @@ class AnalysisRun(Base):
     dataset: Mapped[str] = mapped_column(String(128), nullable=False, default="unknown", index=True)
     run_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     baseline_run_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    source_analysis_run_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    investigation_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="day1")
+    cutoff_timestamp: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    correlated_incidents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    predicted_risks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recommendations_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(48), nullable=False, default="queued", index=True)
     current_phase: Mapped[str] = mapped_column(String(64), nullable=False, default="queued")
     progress: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -60,6 +74,18 @@ class AnalysisRun(Base):
         back_populates="analysis_run", cascade="all, delete-orphan"
     )
     report: Mapped[Optional["Day1Report"]] = relationship(
+        back_populates="analysis_run", uselist=False, cascade="all, delete-orphan"
+    )
+    incidents: Mapped[List["IncidentRecord"]] = relationship(
+        back_populates="analysis_run", cascade="all, delete-orphan"
+    )
+    predictions: Mapped[List["PredictionRecord"]] = relationship(
+        back_populates="analysis_run", cascade="all, delete-orphan"
+    )
+    recommendations: Mapped[List["RecommendationRecord"]] = relationship(
+        back_populates="analysis_run", cascade="all, delete-orphan"
+    )
+    final_report: Mapped[Optional["FinalReportRecord"]] = relationship(
         back_populates="analysis_run", uselist=False, cascade="all, delete-orphan"
     )
 

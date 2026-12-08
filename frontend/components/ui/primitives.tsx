@@ -168,7 +168,7 @@ export function StatusIndicator({
       ? "bg-blue-500"
       : norm === "failed" || norm === "unverified" || norm === "critical"
       ? "bg-rose-500"
-      : norm.includes("warning") || norm.includes("limitation") || norm.includes("insufficient")
+      : norm.includes("warning") || norm.includes("limitation") || norm.includes("insufficient") || norm.includes("reinvestigation")
       ? "bg-amber-500"
       : "bg-slate-400";
 

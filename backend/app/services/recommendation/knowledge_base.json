@@ -1,0 +1,329 @@
+[
+  {
+    "kb_id": "KB-AUTH-01",
+    "failure_category": "Authentication failures",
+    "keywords": ["auth", "token", "keystone", "unauthorized", "401", "403", "middleware", "credential", "expired"],
+    "typical_symptoms": [
+      "Token validation failures in API middleware",
+      "HTTP 401/403 or cascading HTTP 503 responses from auth middleware"
+    ],
+    "diagnostic_steps": [
+      "Verify availability and health of the identity/authentication service endpoints.",
+      "Inspect middleware token validation configuration, clock skew, and recent certificate or secret rotations."
+    ],
+    "candidate_mitigation_actions": [
+      "Restore identity service connectivity or refresh expired service credentials under change control.",
+      "Failover or restart impacted auth-token middleware workers after confirming identity backend health."
+    ],
+    "preconditions": [
+      "Confirm identity service availability separately before restarting API workers.",
+      "Verify whether the failure affects a single request flow or all incoming API tokens."
+    ],
+    "expected_impact": "Clarify whether authentication backend unreachability or token configuration drift caused request rejection.",
+    "possible_risks": [
+      "Restarting API workers while the identity service remains unreachable will not resolve 503 responses and may drop active connections."
+    ],
+    "verification_steps": [
+      "Confirm new API requests pass middleware token validation without ERROR/CRITICAL auth entries.",
+      "Verify HTTP 401/503 error rate drops back toward baseline in subsequent log windows."
+    ],
+    "requires_human_approval": false
+  },
+  {
+    "kb_id": "KB-API-02",
+    "failure_category": "API unavailability",
+    "keywords": ["503", "502", "500", "unavailable", "wsgi", "http", "endpoint", "status_code", "service unavailable"],
+    "typical_symptoms": [
+      "Elevated HTTP 5xx / 503 responses",
+      "WSGI or ingress server errors rejecting requests"
+    ],
+    "diagnostic_steps": [
+      "Inspect upstream proxy logs and downstream worker processes serving the failing HTTP paths.",
+      "Check correlated request IDs to distinguish upstream gateway errors from middleware or backend crashes."
+    ],
+    "candidate_mitigation_actions": [
+      "Drain failing backend instances from load balancer rotation and reload unhealthy API worker pools."
+    ],
+    "preconditions": [
+      "Determine from correlated logs whether 503 originates in authentication middleware, upstream proxy, or compute backend."
+    ],
+    "expected_impact": "Isolate failing API worker pool and prevent further failed client calls.",
+    "possible_risks": [
+      "Draining or restarting active API processes can interrupt in-flight requests and requires human approval."
+    ],
+    "verification_steps": [
+      "Confirm HTTP 5xx rate returns below operational threshold (< 2%) over multiple consecutive windows."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-LAT-03",
+    "failure_category": "High latency",
+    "keywords": ["latency", "slow", "p95", "duration", "degradation", "response time", "time"],
+    "typical_symptoms": [
+      "Rising request latency_mean_ms or latency_p95_ms across consecutive intervals",
+      "Projected latency threshold crossing in forecast"
+    ],
+    "diagnostic_steps": [
+      "Break down latency by component and HTTP path to isolate the slowest endpoint handlers.",
+      "Check for concurrent increases in retries, queueing, or downstream database wait times."
+    ],
+    "candidate_mitigation_actions": [
+      "Apply rate limiting or scale worker concurrency temporarily once the bottleneck tier is confirmed."
+    ],
+    "preconditions": [
+      "Verify that elevated latency is sustained across multiple windows rather than a single large payload outlier."
+    ],
+    "expected_impact": "Identify the specific endpoint or downstream call contributing to tail latency growth.",
+    "possible_risks": [
+      "Increasing worker concurrency against an overloaded downstream dependency can amplify contention."
+    ],
+    "verification_steps": [
+      "Verify latency_p95_ms stabilizes below baseline p95 threshold over the next 5-15 minute horizon."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-MEM-04",
+    "failure_category": "Memory pressure",
+    "keywords": ["memory", "oom", "ram", "out of memory", "heap", "gc", "killed process"],
+    "typical_symptoms": [
+      "OOM killer messages or growing memory usage anomalies",
+      "Worker crashes without HTTP error precursor"
+    ],
+    "diagnostic_steps": [
+      "Inspect OS kernel logs (dmesg/OOM) and process memory RSS metrics on affected hosts (unavailable in extracted logs alone).",
+      "Check whether large batch jobs or cache growth coincided with timestamp window."
+    ],
+    "candidate_mitigation_actions": [
+      "Bound worker cache sizes or perform controlled rolling restart of leaking worker processes."
+    ],
+    "preconditions": [
+      "Confirm actual host memory saturation via infrastructure monitoring rather than allocated capacity accounting alone."
+    ],
+    "expected_impact": "Confirm memory saturation and prevent ungraceful OOM process termination.",
+    "possible_risks": [
+      "Restarting stateful processes loses in-memory buffers; requires human approval."
+    ],
+    "verification_steps": [
+      "Monitor host RSS/swap metrics and confirm absence of new OOM events."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-DISK-05",
+    "failure_category": "Disk exhaustion",
+    "keywords": ["disk", "space", "no space", "enospc", "filesystem", "quota", "storage full"],
+    "typical_symptoms": [
+      "Write failures or ENOSPC filesystem errors",
+      "Image cache or temporary file write failures"
+    ],
+    "diagnostic_steps": [
+      "Check filesystem utilization (df -h) and inode saturation on the affected compute/storage node.",
+      "Inspect large temporary files, rotated logs, or stale image cache directories."
+    ],
+    "candidate_mitigation_actions": [
+      "Prune verified orphan temporary files or expand filesystem capacity under operator approval."
+    ],
+    "preconditions": [
+      "Verify files scheduled for cleanup are not actively locked by running instances."
+    ],
+    "expected_impact": "Restore disk write capacity before instance or cache operations fail.",
+    "possible_risks": [
+      "Deleting unverified cache or state files can corrupt running workloads; human approval mandatory."
+    ],
+    "verification_steps": [
+      "Confirm free disk percentage exceeds operational threshold and write errors cease."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-NET-06",
+    "failure_category": "Network timeouts",
+    "keywords": ["timeout", "timed out", "connection refused", "reset", "unreachable", "socket", "dns"],
+    "typical_symptoms": [
+      "Increasing timeout_count and retry bursts in service logs",
+      "Connection reset or unreachable downstream host logs"
+    ],
+    "diagnostic_steps": [
+      "Inspect network reachability, DNS resolution, and security group/firewall rules between source component and target endpoint.",
+      "Check whether timeout increases correlate with a single target host or service tier."
+    ],
+    "candidate_mitigation_actions": [
+      "Restore degraded network path or adjust circuit-breaker/retry budgets with human sign-off."
+    ],
+    "preconditions": [
+      "Confirm whether timeouts occur across all peers or point toward a single downstream dependency."
+    ],
+    "expected_impact": "Pinpoint failing network hop or saturated dependency socket pool.",
+    "possible_risks": [
+      "Increasing timeout/retry counts blindly can create retry storms."
+    ],
+    "verification_steps": [
+      "Confirm timeout_count returns to zero and downstream TCP/HTTP health checks pass."
+    ],
+    "requires_human_approval": false
+  },
+  {
+    "kb_id": "KB-CRASH-07",
+    "failure_category": "Service crashes",
+    "keywords": ["exception", "traceback", "crash", "fatal", "critical", "segfault", "exit", "panic", "abort"],
+    "typical_symptoms": [
+      "Unhandled Python/Java exceptions or stack traces",
+      "CRITICAL log events followed by service drop in log volume"
+    ],
+    "diagnostic_steps": [
+      "Inspect full exception traceback lines and preceding operations in Log Explorer / Evidence Explorer.",
+      "Check process supervisor or container logs for exit codes and restart counts."
+    ],
+    "candidate_mitigation_actions": [
+      "Capture crash diagnostics/core state and roll back offending deployment or apply targeted patch with operator approval."
+    ],
+    "preconditions": [
+      "Preserve traceback context and recent configuration changes before restarting or replacing instances."
+    ],
+    "expected_impact": "Determine root exception trigger and prevent repeat crash loops.",
+    "possible_risks": [
+      "Restarting without addressing the triggering input/bug can cause immediate crash recurrence."
+    ],
+    "verification_steps": [
+      "Confirm process remains stable with zero recurring unhandled tracebacks."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-QUEUE-08",
+    "failure_category": "Queue accumulation",
+    "keywords": ["queue", "amqp", "rabbitmq", "messaging", "backlog", "consumer", "kombu", "lag"],
+    "typical_symptoms": [
+      "Message broker timeout or reply-wait delays",
+      "Scheduler or async task backlog growth"
+    ],
+    "diagnostic_steps": [
+      "Inspect message broker queue depths, unacknowledged messages, and consumer connectivity.",
+      "Identify whether slow downstream consumers or broker resource limits are driving backlog growth."
+    ],
+    "candidate_mitigation_actions": [
+      "Restore stalled consumer workers or scale consumer concurrency only after verifying broker health."
+    ],
+    "preconditions": [
+      "Confirm broker queue telemetry directly before purging or re-routing queues."
+    ],
+    "expected_impact": "Prevent RPC timeouts cascading across scheduler and compute workers.",
+    "possible_risks": [
+      "Purging queues causes permanent message loss and must never run automatically."
+    ],
+    "verification_steps": [
+      "Verify queue depth drains steadily and RPC timeout logs subside."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-DB-09",
+    "failure_category": "Database connectivity failures",
+    "keywords": ["mysql", "postgres", "sqlite", "database", "db", "sqlalchemy", "deadlock", "connection pool", "lost connection"],
+    "typical_symptoms": [
+      "Database connection pool exhaustion or OperationalError",
+      "Lock wait timeouts across multiple API endpoints"
+    ],
+    "diagnostic_steps": [
+      "Check database server availability, active connection counts, and slow-query logs.",
+      "Verify connection pool exhaustion metrics in service telemetry (unavailable in plain HTTP logs)."
+    ],
+    "candidate_mitigation_actions": [
+      "Resolve long-running blocking queries or fail over database endpoint with DBA/operator approval."
+    ],
+    "preconditions": [
+      "Verify whether DB outage is host-wide or caused by connection pool exhaustion in a single service."
+    ],
+    "expected_impact": "Restore persistent state reads/writes and unblock stalled service requests.",
+    "possible_risks": [
+      "Terminating database sessions or triggering failover risks data inconsistency without operator review."
+    ],
+    "verification_steps": [
+      "Confirm clean DB connection acquisitions and absence of OperationalError entries."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-RES-10",
+    "failure_category": "Resource allocation problems",
+    "keywords": ["allocation", "vcpu", "scheduler", "placement", "host", "capacity", "no valid host", "insufficient"],
+    "typical_symptoms": [
+      "Scheduler placement retries or NoValidHost errors",
+      "Allocated vs physical capacity warnings"
+    ],
+    "diagnostic_steps": [
+      "Audit host scheduler filter logs and aggregate capacity reservations across compute nodes.",
+      "Check whether specific availability zones or flavors are exhausted."
+    ],
+    "candidate_mitigation_actions": [
+      "Rebalance compute workloads or adjust placement/filter capacity limits with human authorization."
+    ],
+    "preconditions": [
+      "Verify host hardware health and free capacity outside overcommit accounting ratios."
+    ],
+    "expected_impact": "Eliminate scheduling failures and avoid silent placement degradation.",
+    "possible_risks": [
+      "Adjusting overcommit ratios upward can cause real host memory/CPU contention."
+    ],
+    "verification_steps": [
+      "Confirm subsequent scheduler placement requests complete cleanly without filter rejections."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-STOR-11",
+    "failure_category": "Storage and block failures",
+    "keywords": ["image_cache", "image", "glance", "cinder", "volume", "block", "blk_", "corrupt", "checksum", "read error"],
+    "typical_symptoms": [
+      "Compute image cache or block management exceptions",
+      "Volume attach or block replication errors"
+    ],
+    "diagnostic_steps": [
+      "Inspect target storage directory permissions, image repository availability, and cache state metadata.",
+      "Verify whether referenced image or block IDs remain accessible in upstream registry or block backend."
+    ],
+    "candidate_mitigation_actions": [
+      "Re-sync damaged image cache entry or reattach block device after verifying storage consistency."
+    ],
+    "preconditions": [
+      "Confirm storage backend integrity before pruning or rebuilding cached images."
+    ],
+    "expected_impact": "Diagnose periodic image/block failure source without risking VM state.",
+    "possible_risks": [
+      "Modifying active backing files or block descriptors without approval can corrupt instance disks."
+    ],
+    "verification_steps": [
+      "Verify next periodic image cache management run succeeds with zero exceptions."
+    ],
+    "requires_human_approval": true
+  },
+  {
+    "kb_id": "KB-HW-12",
+    "failure_category": "Hardware and kernel errors",
+    "keywords": ["kernel", "hardware", "ecc", "machine check", "pci", "panic", "node failure", "bgl", "ras"],
+    "typical_symptoms": [
+      "Kernel panic, ECC memory fault, or hardware bus error messages",
+      "Sudden silent node drop across cluster logs"
+    ],
+    "diagnostic_steps": [
+      "Inspect hardware BMC/IPMI logs, ECC counters, and OS kernel syslog on impacted host.",
+      "Check if other services sharing the same physical host experienced concurrent failures."
+    ],
+    "candidate_mitigation_actions": [
+      "Cordon and drain impacted physical node cleanly under hardware maintenance approval."
+    ],
+    "preconditions": [
+      "Confirm host identifier and workload criticality before draining."
+    ],
+    "expected_impact": "Contain hardware-induced faults before silent data corruption occurs.",
+    "possible_risks": [
+      "Uncoordinated node draining or fencing interrupts tenant workloads; human approval required."
+    ],
+    "verification_steps": [
+      "Confirm workloads migrated cleanly and hardware diagnostics completed."
+    ],
+    "requires_human_approval": true
+  }
+]

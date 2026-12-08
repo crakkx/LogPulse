@@ -48,9 +48,12 @@ def _serialize_run(run: AnalysisRun) -> AnalysisRunResponse:
         id=run.id,
         processing_job_id=run.processing_job_id,
         uploaded_file_id=run.uploaded_file_id,
+        source_analysis_run_id=run.source_analysis_run_id,
         dataset=run.dataset,
         run_id=run.run_id,
         baseline_run_id=run.baseline_run_id,
+        investigation_mode=run.investigation_mode or "day1",
+        cutoff_timestamp=run.cutoff_timestamp,
         status=run.status,
         current_phase=run.current_phase,
         progress=run.progress,
@@ -61,6 +64,9 @@ def _serialize_run(run: AnalysisRun) -> AnalysisRunResponse:
         total_anomalies=run.total_anomalies,
         verified_anomalies=run.verified_anomalies,
         unresolved_findings=run.unresolved_findings,
+        correlated_incidents=run.correlated_incidents,
+        predicted_risks=run.predicted_risks,
+        recommendations_count=run.recommendations_count,
         tool_call_count=run.tool_call_count,
         llm_call_count=run.llm_call_count,
         error_message=run.error_message,
@@ -91,10 +97,10 @@ def start_analysis_run(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> AnalysisRunResponse:
-    if not payload.processing_job_id and not payload.uploaded_file_id:
+    if not payload.processing_job_id and not payload.uploaded_file_id and not payload.source_analysis_run_id:
         raise HTTPException(
             status_code=400,
-            detail="Provide either 'processing_job_id' (already parsed CSV) or 'uploaded_file_id' (raw log).",
+            detail="Provide 'processing_job_id', 'uploaded_file_id', or 'source_analysis_run_id'.",
         )
 
     dataset = "unknown"
@@ -102,7 +108,15 @@ def start_analysis_run(
     uploaded_file_id = payload.uploaded_file_id
     processing_job_id = payload.processing_job_id
 
-    if processing_job_id:
+    if payload.source_analysis_run_id:
+        src = _get_run_or_404(db, payload.source_analysis_run_id)
+        dataset = src.dataset
+        uploaded_file_id = uploaded_file_id or src.uploaded_file_id
+        processing_job_id = processing_job_id or src.processing_job_id
+        if not run_label:
+            suffix = "replay" if payload.cutoff_timestamp else "day2"
+            run_label = f"{src.run_id}_{suffix}"
+    elif processing_job_id:
         job = db.scalar(
             select(ProcessingJob)
             .options(
@@ -136,9 +150,12 @@ def start_analysis_run(
     run = AnalysisRun(
         processing_job_id=processing_job_id,
         uploaded_file_id=uploaded_file_id,
+        source_analysis_run_id=payload.source_analysis_run_id,
         dataset=dataset,
         run_id=run_label[:128],
         baseline_run_id=payload.baseline_run_id,
+        investigation_mode="replay" if payload.cutoff_timestamp else ("day2" if payload.enable_day2 else payload.investigation_mode),
+        cutoff_timestamp=payload.cutoff_timestamp,
         status="queued",
         current_phase="queued",
         progress=0.0,
@@ -149,6 +166,8 @@ def start_analysis_run(
             "enable_isolation_forest": payload.enable_isolation_forest,
             "enable_sequence_analysis": payload.enable_sequence_analysis,
             "max_reinvestigations": payload.max_reinvestigations,
+            "enable_day2": payload.enable_day2 or payload.investigation_mode in ("day2", "replay") or bool(payload.cutoff_timestamp),
+            "forecast_horizons_minutes": payload.forecast_horizons_minutes,
         },
     )
     db.add(run)
@@ -334,7 +353,16 @@ def get_analysis_agents(run_id: str, db: Session = Depends(get_db)) -> Dict[str,
         .order_by(AgentTask.started_at.asc())
     ).all()
 
-    agent_names = ["supervisor", "ingestion", "log_analysis", "metric_intelligence", "evidence_insight"]
+    agent_names = [
+        "supervisor",
+        "ingestion",
+        "log_analysis",
+        "metric_intelligence",
+        "evidence_insight",
+        "correlation",
+        "prediction",
+        "recommendation",
+    ]
     agents_map: Dict[str, Dict[str, Any]] = {}
     skipped_methods = {
         m.get("method", "")
@@ -395,7 +423,8 @@ def get_analysis_agents(run_id: str, db: Session = Depends(get_db)) -> Dict[str,
         "status": run.status,
         "agents": agents_map,
         "has_reinvestigation": any(
-            t.agent_name in ("log_analysis", "metric_intelligence") and t.retry_attempt > 0
+            t.agent_name in ("log_analysis", "metric_intelligence", "correlation", "prediction", "recommendation")
+            and t.retry_attempt > 0
             for t in traces
         ) or any(bool(t.evidence_requested) for t in traces if t.agent_name == "evidence_insight"),
     }
@@ -747,7 +776,7 @@ def download_analysis_artifact(
     run_id: str,
     artifact: str = Query(
         default="summary_md",
-        pattern="^(summary_md|summary_json|anomalies|evidence|agent_trace|templates|classifications|baselines|detector_results|enriched_parquet|features_parquet)$",
+        pattern="^(summary_md|summary_json|final_report_md|final_report_json|correlation_graph|predictions|recommendations|anomalies|evidence|agent_trace|templates|classifications|baselines|detector_results|enriched_parquet|features_parquet)$",
     ),
     db: Session = Depends(get_db),
 ):
@@ -755,6 +784,11 @@ def download_analysis_artifact(
     key_map = {
         "summary_md": ("day1_summary_md", "text/markdown", f"day1_summary_{run.id[:8]}.md"),
         "summary_json": ("day1_summary_json", "application/json", f"day1_summary_{run.id[:8]}.json"),
+        "final_report_md": ("final_report_md", "text/markdown", f"final_report_{run.id[:8]}.md"),
+        "final_report_json": ("final_report_json", "application/json", f"final_report_{run.id[:8]}.json"),
+        "correlation_graph": ("correlation_graph_json", "application/json", f"correlation_graph_{run.id[:8]}.json"),
+        "predictions": ("predictions_json", "application/json", f"predictions_{run.id[:8]}.json"),
+        "recommendations": ("recommendations_json", "application/json", f"recommendations_{run.id[:8]}.json"),
         "anomalies": ("anomalies_json", "application/json", f"anomalies_{run.id[:8]}.json"),
         "evidence": ("evidence_json", "application/json", f"evidence_{run.id[:8]}.json"),
         "agent_trace": ("agent_trace_json", "application/json", f"agent_trace_{run.id[:8]}.json"),

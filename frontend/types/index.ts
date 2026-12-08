@@ -324,9 +324,12 @@ export interface AnalysisRun {
   id: string;
   processing_job_id: string | null;
   uploaded_file_id: string | null;
+  source_analysis_run_id?: string | null;
   dataset: string;
   run_id: string;
   baseline_run_id: string | null;
+  investigation_mode?: string;
+  cutoff_timestamp?: string | null;
   status: string;
   current_phase: string;
   progress: number;
@@ -337,6 +340,9 @@ export interface AnalysisRun {
   total_anomalies: number;
   verified_anomalies: number;
   unresolved_findings: number;
+  correlated_incidents?: number;
+  predicted_risks?: number;
+  recommendations_count?: number;
   tool_call_count: number;
   llm_call_count: number;
   error_message: string | null;
@@ -606,4 +612,223 @@ export interface Day1SummaryPayload {
     novel_event_ids: string[];
     limitations_to_respect: string[];
   };
+}
+
+// ---------- Day 2 Correlation, Prediction, Recommendation & Advisor Types ----------
+
+export interface CorrelationRelationshipItem {
+  source_node: string;
+  target_node: string;
+  source_type: string;
+  target_type: string;
+  relationship_type: string;
+  evidence_status: "observed" | "inferred";
+  relationship_score: number;
+  time_delta_seconds: number | null;
+  evidence_refs: string[];
+  explanation: string;
+}
+
+export interface IncidentTimelineEvent {
+  sequence_index: number;
+  timestamp: string | null;
+  log_id: string | null;
+  anomaly_id: string | null;
+  service: string;
+  component: string | null;
+  level: string | null;
+  event_id: string | null;
+  request_id: string | null;
+  resource_ids: string[];
+  evidence_status: "observed" | "inferred";
+  summary: string;
+  raw_log_excerpt: string;
+}
+
+export interface CorrelatedIncidentItem {
+  id: string;
+  analysis_run_id: string;
+  incident_id: string;
+  dataset: string;
+  run_id: string;
+  title: string;
+  incident_type: string;
+  status: string;
+  severity: "low" | "medium" | "high" | "critical";
+  confidence_score: number;
+  confidence_rationale: string;
+  related_anomaly_ids: string[];
+  affected_services: string[];
+  affected_components: string[];
+  start_timestamp: string | null;
+  end_timestamp: string | null;
+  context_enrichment: Record<string, {
+    service: string;
+    components: string[];
+    hosts: string[];
+    environment: string;
+    version: string;
+    observed_dependencies: Array<{ target_service: string; evidence_status: string; description: string }>;
+  }>;
+  possible_initiating_event: Record<string, unknown>;
+  possible_propagation_sequence: Array<Record<string, unknown>>;
+  alternative_explanations: string[];
+  missing_context: string[];
+  evidence_references: string[];
+  relationship_graph: {
+    nodes: Array<{
+      id: string;
+      node_type: string;
+      label: string;
+      service?: string | null;
+      severity?: string | null;
+      timestamp?: string | null;
+    }>;
+    edges: CorrelationRelationshipItem[];
+  };
+  relationships: CorrelationRelationshipItem[];
+  event_timeline: IncidentTimelineEvent[];
+  validation_status: string;
+  limitations: string[];
+}
+
+export interface ForecastPointItem {
+  timestamp: string;
+  horizon_minutes: number;
+  value: number;
+  lower: number | null;
+  upper: number | null;
+  threshold: number | null;
+  breaches_threshold: boolean;
+}
+
+export interface MetricForecastItem {
+  service: string;
+  metric_name: string;
+  model_name: string;
+  window_seconds: number;
+  threshold_value: number | null;
+  predicted_breach_timestamp: string | null;
+  backtest_mae: number | null;
+  backtest_rmse: number | null;
+  history_points: Array<{ timestamp: string; value: number }>;
+  forecast_points: ForecastPointItem[];
+}
+
+export interface PredictionRecordItem {
+  id: string;
+  prediction_id: string;
+  prediction_timestamp: string | null;
+  cutoff_timestamp: string | null;
+  affected_service: string;
+  prediction_type: "forecast_threshold_breach" | "emerging_risk" | "ongoing_incident_excluded" | "abstained";
+  predicted_issue: string;
+  forecast_horizon_minutes: number;
+  risk_level: "high" | "medium" | "low" | "abstained";
+  risk_score: number;
+  score_type: "heuristic_risk";
+  forecast_metrics: MetricForecastItem[];
+  precursor_signals: Array<{
+    signal_type: string;
+    service: string;
+    description: string;
+    observed_count: number;
+    supporting_log_ids: string[];
+  }>;
+  supporting_anomaly_ids: string[];
+  supporting_log_ids: string[];
+  model_used: string;
+  confidence_rationale: string;
+  limitations: string[];
+  validation_status: string;
+  replay_actual_outcome: {
+    cutoff_timestamp: string;
+    post_cutoff_fault_count: number;
+    subsequent_incident_observed: boolean;
+    first_subsequent_fault_timestamp: string | null;
+    actual_lead_time_minutes: number | null;
+    sample_subsequent_log_ids: string[];
+  } | null;
+}
+
+export interface RiskAssessmentItem {
+  service: string;
+  score_type: "heuristic_risk";
+  composite_risk_score: number;
+  risk_level: "high" | "medium" | "low" | "abstained";
+  component_scores: Record<string, number>;
+  abstained: boolean;
+  abstain_reason: string | null;
+  limitations: string[];
+}
+
+export interface PredictionsPayload {
+  analysis_run_id: string;
+  prediction_run: {
+    cutoff_timestamp: string | null;
+    horizon_minutes: number[];
+    selected_model: string;
+    data_sufficiency_status: string;
+    backtest_summary: Record<string, unknown>;
+    supervised_status: string;
+    supervised_reason: string;
+    limitations: string[];
+  } | null;
+  risk_assessments: RiskAssessmentItem[];
+  items: PredictionRecordItem[];
+}
+
+export interface RecommendationRecordItem {
+  id: string;
+  recommendation_id: string;
+  incident_id: string | null;
+  prediction_id: string | null;
+  anomaly_id: string | null;
+  priority: "critical" | "high" | "medium" | "low";
+  action_type: "diagnostic" | "mitigation";
+  action: string;
+  justification: string;
+  expected_impact: string;
+  preconditions: string[];
+  verification_steps: string[];
+  possible_risks: string[];
+  requires_human_approval: boolean;
+  supporting_log_ids: string[];
+  supporting_prediction_ids: string[];
+  knowledge_source: string;
+  confidence_rationale: string;
+  limitations: string[];
+  validation_status: string;
+}
+
+export interface AdvisorMessageItem {
+  id: string;
+  session_id: string;
+  analysis_run_id: string;
+  role: "user" | "assistant";
+  content: string;
+  cited_evidence: {
+    log_ids?: string[];
+    anomaly_ids?: string[];
+    incident_ids?: string[];
+    prediction_ids?: string[];
+    recommendation_ids?: string[];
+  };
+  unavailable_info: string[];
+  needs_clarification: boolean;
+  llm_model: string | null;
+  total_tokens: number | null;
+  latency_ms: number;
+  tool_calls: AgentToolCallItem[];
+  created_at: string;
+}
+
+export interface AdvisorSessionItem {
+  id: string;
+  analysis_run_id: string;
+  dataset: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: AdvisorMessageItem[];
 }

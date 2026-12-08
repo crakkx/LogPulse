@@ -28,6 +28,40 @@ def sum_ints(existing: int | None, new: int | None) -> int:
     return (existing or 0) + (new or 0)
 
 
+def upsert_by_key(
+    existing: List[Dict[str, Any]] | None,
+    new: List[Dict[str, Any]] | None,
+    key_field: str,
+) -> List[Dict[str, Any]]:
+    out = list(existing or [])
+    idx_map: Dict[str, int] = {}
+    for idx, item in enumerate(out):
+        val = str(item.get(key_field) or "")
+        if val:
+            idx_map[val] = idx
+    for item in new or []:
+        val = str(item.get(key_field) or "")
+        if val and val in idx_map:
+            out[idx_map[val]] = item
+        else:
+            if val:
+                idx_map[val] = len(out)
+            out.append(item)
+    return out
+
+
+def merge_incidents(existing: List[Dict[str, Any]] | None, new: List[Dict[str, Any]] | None) -> List[Dict[str, Any]]:
+    return upsert_by_key(existing, new, "incident_id")
+
+
+def merge_predictions(existing: List[Dict[str, Any]] | None, new: List[Dict[str, Any]] | None) -> List[Dict[str, Any]]:
+    return upsert_by_key(existing, new, "prediction_id")
+
+
+def merge_recommendations(existing: List[Dict[str, Any]] | None, new: List[Dict[str, Any]] | None) -> List[Dict[str, Any]]:
+    return upsert_by_key(existing, new, "recommendation_id")
+
+
 def merge_findings(existing: List[Dict[str, Any]] | None, new: List[Dict[str, Any]] | None) -> List[Dict[str, Any]]:
     """Merge specialist findings by semantic key so reinvestigation updates in-place without duplicating."""
     out = list(existing or [])
