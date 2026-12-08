@@ -1,5 +1,5 @@
 # LogPulse — Predictive Incident Intelligence & Adaptive Log Platform
-
+# Live URL: https://con-gardens-countries-unsubscribe.trycloudflare.com
 LogPulse combines adaptive LLM-assisted log extraction, multi-agent anomaly detection (Day 1), and predictive incident intelligence (Day 2: cross-service correlation, causal time-series forecasting & historical replay, evidence-grounded recommendations, and a read-only Conversational Operational Advisor).
 
 ## Core Architectural Principle
